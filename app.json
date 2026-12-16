@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "Let\u00edcia Mariana Beauty",
+    "slug": "leticia-mariana-beauty",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.leticiamariana.agenda"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#f9f8f4",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.leticiamariana.agenda"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "name": "Let\u00edcia Mariana Beauty",
+      "shortName": "LM Beauty",
+      "themeColor": "#5b4a3b",
+      "backgroundColor": "#f9f8f4",
+      "lang": "pt-BR"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font"
+    ],
+    "scheme": "lmbeauty",
+    "backgroundColor": "#f9f8f4"
+  }
+}
