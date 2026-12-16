@@ -54,7 +54,9 @@ export function friendlyError(err: unknown, fallback = 'Não foi possível concl
     if (/Email not confirmed/i.test(m)) return 'Confirme seu e-mail pelo link que enviamos e tente de novo.';
     if (/already registered|already been registered/i.test(m)) return 'Já existe uma conta com este e-mail. Use “Entrar”.';
     if (/expired|invalid.*(token|otp)|token.*invalid/i.test(m)) return 'Código inválido ou vencido. Peça um novo.';
+    if (/email rate limit|over_email_send_rate_limit/i.test(m)) return 'O limite de e-mails por hora do servidor acabou. Espere uma hora ou peça para o administrador ligar um envio de e-mail próprio (SMTP).';
     if (/rate limit|too many|security purposes/i.test(m)) return 'Muitas tentativas seguidas. Espere um minuto e tente de novo.';
+    if (/not authorized|error sending .*email/i.test(m)) return 'O servidor não conseguiu mandar o e-mail para este endereço. Peça para o administrador ligar um envio de e-mail próprio (SMTP) no Supabase.';
     if (/Password should be|weak/i.test(m)) return 'Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.';
     if (/fetch|network/i.test(m)) return 'Sem conexão com o servidor. Confira a internet.';
     return m;
