@@ -8,7 +8,7 @@ import { Button, Card, ChipGroup, ConfirmDialog, Divider, EmptyState, Icon, Info
 import { useDb, useNow } from '@/data/store';
 import { dayMonth, formatPhone, shortDate, whatsappUrl } from '@/lib/format';
 import { clientOverviews, clientSourceLabel, occupiesSchedule, studioSettings } from '@/lib/rules';
-import { colors } from '@/lib/theme';
+import { alpha, colors } from '@/lib/theme';
 
 type Tab = 'geral' | 'agendamentos' | 'historico' | 'observacoes';
 
@@ -99,7 +99,7 @@ export default function ClientProfile() {
               ['Cancelamentos', overview.timeline.cancellations],
               ['Faltas', overview.timeline.noShows],
             ].map(([label, n]) => (
-              <View key={label} style={{ flex: 1, backgroundColor: 'rgba(237,228,217,0.5)', borderRadius: 12, paddingVertical: 12, alignItems: 'center' }}>
+              <View key={label} style={{ flex: 1, backgroundColor: alpha(colors.sand, 0.5), borderRadius: 12, paddingVertical: 12, alignItems: 'center' }}>
                 <Text variant="value" style={{ fontSize: 20 }}>{n}</Text>
                 <Text variant="caption">{label}</Text>
               </View>

@@ -13,7 +13,7 @@ import { Brand, Icon, Screen, StatusBadge, Text } from './ui';
 /** Tela de aba: barra com a marca no topo e conteúdo rolável. */
 export function TabScreen({ children, overlay }: { children: ReactNode; overlay?: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const { session } = useDb();
+  const { settings } = useDb();
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ paddingTop: insets.top, backgroundColor: colors.background, borderBottomWidth: 1, borderBottomColor: colors.line }}>
@@ -23,7 +23,7 @@ export function TabScreen({ children, overlay }: { children: ReactNode; overlay?
           </Pressable>
           <Pressable onPress={() => router.navigate('/mais')} accessibilityLabel="Conta e configurações">
             <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.brown, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ fontFamily: fonts.display, color: colors.background, fontSize: 13, letterSpacing: 1 }}>{initials(session?.userName ?? '')}</Text>
+              <Text style={{ fontFamily: fonts.display, color: colors.background, fontSize: 13, letterSpacing: 1 }}>{initials(settings.ownerName)}</Text>
             </View>
           </Pressable>
         </View>

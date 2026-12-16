@@ -20,9 +20,13 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: colors.brown,
         tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line, height: 62 + insets.bottom, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 8) },
-        tabBarLabelStyle: { fontFamily: fonts.sansMedium, fontSize: 11 },
+        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line, height: 64 + insets.bottom, paddingTop: 4, paddingBottom: Math.max(insets.bottom, 6) },
+        tabBarLabelStyle: { fontFamily: fonts.sansMedium, fontSize: 11, lineHeight: 16 },
         sceneStyle: { backgroundColor: colors.background },
+        // Abas ficam congeladas quando não estão na tela: menos trabalho ao navegar.
+        freezeOnBlur: true,
+        lazy: true,
+        animation: 'shift',
       }}
     >
       <Tabs.Screen name="index" options={tab('Início', 'home')} />

@@ -7,16 +7,19 @@ import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { Monogram } from '@/components/ui';
+import { Logo } from '@/components/ui';
 import { DataProvider, useDb } from '@/data/store';
-import { colors, fonts } from '@/lib/theme';
+import { applyPalette, colors, fonts, type PaletteId } from '@/lib/theme';
 
 function RootStack() {
-  const { ready, session } = useDb();
+  const { ready, session, settings } = useDb();
+  // Ao trocar a paleta, aplica as cores e redesenha o app inteiro (a chave muda).
+  const themeKey = `${settings.paletteId}|${settings.customPrimary ?? ''}`;
+  applyPalette(settings.paletteId as PaletteId, settings.customPrimary);
   if (!ready) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background, gap: 12 }}>
-        <Monogram size={56} />
+        <Logo size={56} />
         <ActivityIndicator color={colors.goldInk} />
       </View>
     );
@@ -24,6 +27,7 @@ function RootStack() {
   const loggedIn = !!session;
   return (
     <Stack
+      key={themeKey}
       screenOptions={{
         headerStyle: { backgroundColor: colors.background },
         headerTintColor: colors.brown,
@@ -44,6 +48,7 @@ function RootStack() {
         <Stack.Screen name="cliente/[id]" options={{ title: 'Cliente' }} />
         <Stack.Screen name="cliente/editar/[id]" options={{ title: 'Editar cliente', presentation: 'modal' }} />
         <Stack.Screen name="servico/[id]" options={{ title: 'Serviço', presentation: 'modal' }} />
+        <Stack.Screen name="configuracoes" options={{ title: 'Configurações' }} />
       </Stack.Protected>
     </Stack>
   );

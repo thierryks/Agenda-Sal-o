@@ -2,11 +2,15 @@
 // Copiados da etapa 1 (artifact), com histórico de status adicionado.
 import { addDays, todayKey, toIso } from '@/lib/format';
 import { endAtFor } from '@/lib/rules';
-import type { Appointment, AppointmentStatus, BookingSource, Client, DbState, Service } from '@/lib/types';
+import type { Appointment, AppointmentStatus, BookingSource, Client, DbState, Service, StoreSettings } from '@/lib/types';
 
 export const TENANT_ID = 'tenant_leticia';
 export const OTHER_TENANT_ID = 'tenant_outra';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
+
+export function defaultSettings(tenantId: string, now = new Date().toISOString()): StoreSettings {
+  return { tenantId, storeName: 'Letícia Mariana', tagline: 'Beauty', ownerName: 'Letícia Mariana', paletteId: 'dourado', updatedAt: now };
+}
 
 const DAY = 86400000;
 
@@ -136,6 +140,7 @@ export function createSeed(now = Date.now()): DbState {
   });
   return {
     version: DB_VERSION,
+    settings: [defaultSettings(TENANT_ID), { ...defaultSettings(OTHER_TENANT_ID), storeName: 'Outra empresa', ownerName: 'Outra pessoa' }],
     tenants: [
       { id: TENANT_ID, name: 'Letícia Mariana Beauty · Studio Centro', active: true },
       { id: OTHER_TENANT_ID, name: 'Outra empresa (teste de isolamento)', active: true },

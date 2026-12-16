@@ -18,9 +18,14 @@ App de agenda e gestão para studio de extensão de cílios. Um só código em *
 - **Status do atendimento**: confirmar, pedir/receber sinal, iniciar, concluir, falta, cancelar, remarcar, com **histórico de alterações**.
 - **Clientes**: busca por nome ou telefone, filtros (ativas, manutenção pendente, novas, inativas), aviso de telefone duplicado, perfil com abas, **manutenção sugerida (15–20 dias)**, alergias com acesso restrito, link para WhatsApp.
 - **Serviços**: cadastro e edição com preço, duração, preparo e ativo/inativo.
+- **Configurações**: seu nome, nome da loja e complemento, **logo** (da galeria) e **cores do app** (5 paletas prontas ou uma cor principal própria).
 - Os dados ficam **salvos no aparelho** (AsyncStorage / localStorage no navegador). Em "Mais" dá para restaurar os dados de exemplo.
 
-Em breve: financeiro, relatórios, configurações, bloquear horário, recuperar senha, fotos/anamnese, backend com login real.
+Em breve: financeiro, relatórios, horário e equipe, bloquear horário, recuperar senha, fotos/anamnese, login real com Supabase.
+
+## Banco de dados (Supabase)
+
+O esquema do banco já está pronto em `supabase/` (tabelas, segurança por loja, sem horário duplo, histórico automático). Passo a passo em [docs/SUPABASE.md](docs/SUPABASE.md).
 
 ## Rodar no computador
 
@@ -63,6 +68,8 @@ src/app/            telas (Expo Router: cada arquivo é uma rota)
 src/components/     componentes de interface
 src/data/           dados de exemplo (seed) e camada de dados (store)
 src/lib/            regras de negócio, formatação, tema, tipos
+src/data/supabase/  conversão entre o app e as tabelas do Supabase
+supabase/           migração SQL e dados de exemplo
 ```
 
 A camada `src/data/store.tsx` concentra todas as leituras e gravações. Para ligar a um backend depois, basta trocar a implementação dela.

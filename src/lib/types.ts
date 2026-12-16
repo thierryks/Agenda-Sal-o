@@ -102,8 +102,26 @@ export interface Alert {
   isExample?: boolean;
 }
 
+export interface StoreSettings {
+  tenantId: string;
+  /** Nome da loja, mostrado no topo e no login. */
+  storeName: string;
+  /** Linha pequena abaixo do nome (ex.: BEAUTY). */
+  tagline: string;
+  /** Nome de quem usa o app (perfil). */
+  ownerName: string;
+  /** Paleta pronta (ver lib/theme.ts). */
+  paletteId: string;
+  /** Cor principal personalizada (#rrggbb), opcional. */
+  customPrimary?: string;
+  /** Logo em data URI (base64). No Supabase vira um arquivo no Storage. */
+  logoUri?: string;
+  updatedAt: string;
+}
+
 export interface DbState {
   version: number;
+  settings: StoreSettings[];
   tenants: Tenant[];
   professionals: Professional[];
   services: Service[];

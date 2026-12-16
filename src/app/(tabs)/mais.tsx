@@ -1,28 +1,36 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { TabScreen } from '@/components/shared';
-import { Button, Card, ConfirmDialog, Icon, PageHeader, Text, type IconName } from '@/components/ui';
+import { Button, Card, ConfirmDialog, Icon, Logo, PageHeader, Text, type IconName } from '@/components/ui';
 import { useDb } from '@/data/store';
-import { colors } from '@/lib/theme';
+import { alpha, colors } from '@/lib/theme';
 
 const soon: { label: string; icon: IconName; description: string }[] = [
   { label: 'Financeiro', icon: 'dollar-sign', description: 'Entradas, sinais recebidos e formas de pagamento.' },
   { label: 'Relatórios', icon: 'bar-chart-2', description: 'Atendimentos por período, serviços mais pedidos e faltas.' },
-  { label: 'Configurações', icon: 'settings', description: 'Horário do studio, profissionais e política de manutenção.' },
+  { label: 'Horário e equipe', icon: 'clock', description: 'Horário do studio, profissionais e política de manutenção.' },
   { label: 'Bloquear horário', icon: 'slash', description: 'Fechar um período da agenda (folga, curso, imprevisto).' },
 ];
 
 export default function MoreScreen() {
-  const { session, scoped, signOut, resetDemo } = useDb();
+  const { settings, signOut, resetDemo } = useDb();
   const [confirmReset, setConfirmReset] = useState(false);
   return (
     <TabScreen>
       <PageHeader title="Mais" />
-      <Card style={{ gap: 4 }}>
-        <Text variant="title">{session?.userName}</Text>
-        <Text variant="small">{scoped.tenantName}</Text>
-      </Card>
+      <Pressable onPress={() => router.push('/configuracoes')} accessibilityRole="button" accessibilityLabel="Abrir configurações">
+        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Logo size={48} />
+          <View style={{ flex: 1 }}>
+            <Text variant="title">{settings.ownerName}</Text>
+            <Text variant="small">{settings.storeName}</Text>
+          </View>
+          <Icon name="chevron-right" />
+        </Card>
+      </Pressable>
+      <Button label="Configurações: perfil, loja, cores e logo" icon="settings" variant="secondary" onPress={() => router.push('/configuracoes')} />
 
       <View style={{ gap: 10 }}>
         <Text variant="heading">Em breve</Text>
@@ -47,12 +55,12 @@ export default function MoreScreen() {
         <Button label="Sair" icon="log-out" variant="ghost" onPress={signOut} />
       </View>
 
-      <Text variant="script" style={{ fontSize: 24, textAlign: 'center', marginTop: 8, color: 'rgba(91,74,59,0.75)' }}>Voltado para a beleza na naturalidade.</Text>
+      <Text variant="script" style={{ fontSize: 24, textAlign: 'center', marginTop: 8, color: alpha(colors.brown, 0.75) }}>Voltado para a beleza na naturalidade.</Text>
 
       <ConfirmDialog
         visible={confirmReset}
         title="Restaurar dados de exemplo?"
-        description="Todos os agendamentos, clientes e serviços que você criou neste aparelho serão apagados e substituídos pelos dados fictícios."
+        description="Todos os agendamentos, clientes e serviços que você criou neste aparelho serão apagados e substituídos pelos dados fictícios. Suas configurações (nome, cores e logo) continuam."
         confirmLabel="Restaurar"
         danger
         onCancel={() => setConfirmReset(false)}

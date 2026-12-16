@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { AppointmentRow, openAppointment, TabScreen } from '@/components/shared';
@@ -9,33 +9,73 @@ import { capitalize, dateKeyOf, greeting, longDate, mediumDate, money, time, tod
 import { dashboardSummary } from '@/lib/rules';
 import { colors } from '@/lib/theme';
 
-function Kpi({ label, value, hint, icon, attention, onPress, wide }: { label: string; value: string | number; hint?: string; icon: IconName; attention?: boolean; onPress?: () => void; wide?: boolean }) {
+// Cards de indicadores. Linhas fixas de 2 colunas (porcentagem + gap quebrava no Android).
+function Kpi({ label, value, hint, icon, attention, onPress }: { label: string; value: string | number; hint?: string; icon: IconName; attention?: boolean; onPress?: () => void }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={{ flexBasis: wide ? '100%' : '47%', flexGrow: 1 }}>
-      <Card attention={attention} style={{ gap: 8, padding: 14, height: '100%' }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 6 }}>
-          <Text variant="small" style={{ flex: 1 }}>{label}</Text>
+    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.8 : 1 })} accessibilityRole={onPress ? 'button' : undefined}>
+      <Card attention={attention} style={{ flex: 1, padding: 14, minHeight: 124, justifyContent: 'space-between', gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
+          <Text variant="small" numberOfLines={2} style={{ flex: 1, minHeight: 38 }}>
+            {label}
+          </Text>
           <Icon name={icon} size={17} color={attention ? colors.amber : colors.goldInk} />
         </View>
-        <Text variant="value">{value}</Text>
-        {hint ? <Text variant="caption" style={onPress ? { color: colors.goldInk } : undefined}>{hint}</Text> : null}
+        <Text variant="value" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={valueSize(value)}>
+          {value}
+        </Text>
+        {hint ? (
+          <Text variant="caption" numberOfLines={2} style={onPress ? { color: colors.goldInk } : undefined}>
+            {hint}
+          </Text>
+        ) : null}
       </Card>
     </Pressable>
   );
 }
 
+// Valores longos (ex.: R$ 1.250,00) diminuem para caber em telas estreitas.
+function valueSize(value: string | number) {
+  const len = String(value).length;
+  return len > 10 ? { fontSize: 17 } : len > 7 ? { fontSize: 19 } : undefined;
+}
+
+function KpiRow({ children }: { children: ReactNode }) {
+  return <View style={{ flexDirection: 'row', gap: 10, alignItems: 'stretch' }}>{children}</View>;
+}
+
 export default function Dashboard() {
-  const { scoped, session } = useDb();
+  const { scoped, settings } = useDb();
   const now = useNow();
   const today = todayKey();
   const s = useMemo(() => dashboardSummary(scoped.appointments, scoped.clients, scoped.services, today, now), [scoped, today, now]);
-  const firstName = session?.userName.split(' ')[0] ?? '';
+  const firstName = settings.ownerName.split(' ')[0] ?? '';
   const when = (iso: string) => `${mediumDate(dateKeyOf(iso))}, ${time(iso)}`;
 
   const alerts = [
-    ...s.pendingSignals.map((a) => ({ id: `s-${a.id}`, icon: 'dollar-sign' as IconName, title: `Sinal pendente · ${a.clientName}`, description: `${money(a.signalInCents)} para ${a.serviceName} em ${when(a.startAt)}.`, onPress: () => openAppointment(a.id), example: false })),
-    ...s.awaitingConfirmation.map((a) => ({ id: `c-${a.id}`, icon: 'message-circle' as IconName, title: `Aguardando confirmação · ${a.clientName}`, description: `${a.serviceName} em ${when(a.startAt)}.`, onPress: () => openAppointment(a.id), example: false })),
-    ...scoped.alerts.map((al) => ({ id: al.id, icon: (al.kind === 'stock_low' ? 'package' : 'bell-off') as IconName, title: al.title, description: al.description, onPress: undefined, example: !!al.isExample })),
+    ...s.pendingSignals.map((a) => ({
+      id: `s-${a.id}`,
+      icon: 'dollar-sign' as IconName,
+      title: `Sinal pendente · ${a.clientName}`,
+      description: `${money(a.signalInCents)} para ${a.serviceName} em ${when(a.startAt)}.`,
+      onPress: () => openAppointment(a.id),
+      example: false,
+    })),
+    ...s.awaitingConfirmation.map((a) => ({
+      id: `c-${a.id}`,
+      icon: 'message-circle' as IconName,
+      title: `Aguardando confirmação · ${a.clientName}`,
+      description: `${a.serviceName} em ${when(a.startAt)}.`,
+      onPress: () => openAppointment(a.id),
+      example: false,
+    })),
+    ...scoped.alerts.map((al) => ({
+      id: al.id,
+      icon: (al.kind === 'stock_low' ? 'package' : 'bell-off') as IconName,
+      title: al.title,
+      description: al.description,
+      onPress: undefined,
+      example: !!al.isExample,
+    })),
   ];
 
   const shortcuts: { label: string; icon: IconName; onPress?: () => void; note?: string }[] = [
@@ -49,12 +89,31 @@ export default function Dashboard() {
     <TabScreen overlay={<Fab label="Novo agendamento" onPress={() => router.push('/agendamento/novo')} />}>
       <PageHeader title={`${greeting()}, ${firstName}`} description={capitalize(longDate(today))} />
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        <Kpi label="Atendimentos hoje" icon="calendar" value={s.todayActiveCount} hint="Sem contar cancelados" />
-        <Kpi label="Aguardando confirmação" icon="message-circle" value={s.awaitingConfirmation.length} attention={s.awaitingConfirmation.length > 0} hint="Hoje e próximos dias" />
-        <Kpi label="Receita prevista hoje" icon="trending-up" value={money(s.expectedRevenueTodayInCents)} hint="Atendimentos ativos" />
-        <Kpi label="Clientes para manutenção" icon="refresh-cw" value={s.maintenanceDueCount} hint="Ver quem está no prazo" onPress={() => router.navigate({ pathname: '/clientes', params: { filtro: 'manutencao' } })} />
-        <Kpi wide label="Pagamentos pendentes" icon="dollar-sign" value={s.pendingSignals.length} attention={s.pendingSignals.length > 0} hint={`Sinais em aberto: ${money(s.pendingSignalsInCents)}`} />
+      <View style={{ gap: 10 }}>
+        <KpiRow>
+          <Kpi label="Atendimentos hoje" icon="calendar" value={s.todayActiveCount} hint="Sem contar cancelados" />
+          <Kpi
+            label="Aguardando confirmação"
+            icon="message-circle"
+            value={s.awaitingConfirmation.length}
+            attention={s.awaitingConfirmation.length > 0}
+            hint="Hoje e próximos dias"
+            onPress={s.awaitingConfirmation[0] ? () => openAppointment(s.awaitingConfirmation[0].id) : undefined}
+          />
+        </KpiRow>
+        <KpiRow>
+          <Kpi label="Receita prevista hoje" icon="trending-up" value={money(s.expectedRevenueTodayInCents)} hint="Atendimentos ativos" />
+          <Kpi
+            label="Clientes para manutenção"
+            icon="refresh-cw"
+            value={s.maintenanceDueCount}
+            hint="Ver quem está no prazo"
+            onPress={() => router.navigate({ pathname: '/clientes', params: { filtro: 'manutencao' } })}
+          />
+        </KpiRow>
+        <KpiRow>
+          <Kpi label="Pagamentos pendentes" icon="dollar-sign" value={s.pendingSignals.length} attention={s.pendingSignals.length > 0} hint={`Sinais em aberto: ${money(s.pendingSignalsInCents)}`} />
+        </KpiRow>
       </View>
 
       <Card>
@@ -92,20 +151,35 @@ export default function Dashboard() {
 
       <Card>
         <CardHeader title="Atalhos" />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          {shortcuts.map((sc) => (
-            <Pressable
-              key={sc.label}
-              onPress={sc.onPress}
-              disabled={!sc.onPress}
-              style={({ pressed }) => ({ flexBasis: '47%', flexGrow: 1, minHeight: 88, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: pressed ? colors.surface : colors.background, padding: 12, justifyContent: 'space-between' })}
-            >
-              <Icon name={sc.icon} size={20} color={sc.onPress ? colors.goldInk : colors.muted} />
-              <View>
-                <Text variant="label" style={{ color: sc.onPress ? colors.brown : colors.muted }}>{sc.label}</Text>
-                {sc.note ? <Text variant="caption">{sc.note}</Text> : null}
-              </View>
-            </Pressable>
+        <View style={{ gap: 10 }}>
+          {[shortcuts.slice(0, 2), shortcuts.slice(2, 4)].map((row, ri) => (
+            <KpiRow key={ri}>
+              {row.map((sc) => (
+                <Pressable
+                  key={sc.label}
+                  onPress={sc.onPress}
+                  disabled={!sc.onPress}
+                  style={({ pressed }) => ({
+                    flex: 1,
+                    minHeight: 88,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: colors.line,
+                    backgroundColor: pressed ? colors.surface : colors.background,
+                    padding: 12,
+                    justifyContent: 'space-between',
+                  })}
+                >
+                  <Icon name={sc.icon} size={20} color={sc.onPress ? colors.goldInk : colors.muted} />
+                  <View>
+                    <Text variant="label" style={{ color: sc.onPress ? colors.brown : colors.muted }}>
+                      {sc.label}
+                    </Text>
+                    {sc.note ? <Text variant="caption">{sc.note}</Text> : null}
+                  </View>
+                </Pressable>
+              ))}
+            </KpiRow>
           ))}
         </View>
       </Card>

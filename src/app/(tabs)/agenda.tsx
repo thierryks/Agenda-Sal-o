@@ -8,7 +8,7 @@ import { Button, ChipGroup, EmptyState, Fab, Icon, IconButton, PageHeader, Text 
 import { useDb } from '@/data/store';
 import { addDays, capitalize, dateKeyOf, hhmm, longDate, minutesOfDay, todayKey } from '@/lib/format';
 import { agendaStatusFilters, freeGaps, isWorkingDay, matchesAgendaFilter, type AgendaStatusFilter } from '@/lib/rules';
-import { colors, fonts } from '@/lib/theme';
+import { alpha, colors, fonts } from '@/lib/theme';
 import type { Appointment } from '@/lib/types';
 
 type Item = { kind: 'apt'; a: Appointment; at: number } | { kind: 'free'; start: number; end: number; at: number };
@@ -65,7 +65,7 @@ export default function AgendaScreen() {
       </View>
 
       {closed ? (
-        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: 'rgba(237,228,217,0.7)', borderRadius: 12, padding: 12 }}>
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: alpha(colors.sand, 0.7), borderRadius: 12, padding: 12 }}>
           <Icon name="moon" color={colors.goldInk} />
           <Text variant="small" style={{ flex: 1, color: colors.ink }}>O studio não atende neste dia da semana. Horários livres não são exibidos.</Text>
         </View>

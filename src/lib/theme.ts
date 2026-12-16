@@ -1,16 +1,24 @@
-// Paleta e tipografia herdadas da etapa 1 (artifact "Letícia Mariana Beauty").
-export const colors = {
-  background: '#f9f8f4',
-  surface: '#fffefb',
-  sand: '#ede4d9',
-  sandStrong: '#e2d5c4',
-  line: '#e7ddd0',
-  gold: '#d4af37',
-  goldInk: '#85650f',
-  brown: '#5b4a3b',
-  brownDeep: '#44372b',
-  ink: '#2f261f',
-  muted: '#74655a',
+// Paleta e tipografia. A paleta pode ser trocada em Configurações > Aparência.
+// `colors` é lido na hora de desenhar; ao trocar de paleta o app é redesenhado (ver _layout.tsx).
+
+export interface Palette {
+  background: string;
+  surface: string;
+  sand: string;
+  sandStrong: string;
+  line: string;
+  /** Cor de destaque (detalhes, logo). */
+  gold: string;
+  /** Destaque escuro, legível sobre fundo claro (links, ícones). */
+  goldInk: string;
+  /** Cor principal (botões, títulos). */
+  brown: string;
+  brownDeep: string;
+  ink: string;
+  muted: string;
+}
+
+const status = {
   sage: '#4f6e4b',
   sageSoft: '#e6eee1',
   amber: '#85560a',
@@ -21,7 +29,65 @@ export const colors = {
   mauveSoft: '#efe5ed',
   slate: '#48565f',
   slateSoft: '#e5e9eb',
-} as const;
+};
+
+export const palettes = {
+  dourado: {
+    label: 'Dourado clássico',
+    palette: { background: '#f9f8f4', surface: '#fffefb', sand: '#ede4d9', sandStrong: '#e2d5c4', line: '#e7ddd0', gold: '#d4af37', goldInk: '#85650f', brown: '#5b4a3b', brownDeep: '#44372b', ink: '#2f261f', muted: '#74655a' },
+  },
+  rose: {
+    label: 'Rosé',
+    palette: { background: '#fbf7f6', surface: '#fffdfc', sand: '#f2e3e1', sandStrong: '#e8d1ce', line: '#eedcd9', gold: '#c98b8b', goldInk: '#8f4c55', brown: '#6b3f4f', brownDeep: '#52303d', ink: '#2e2226', muted: '#7a6267' },
+  },
+  salvia: {
+    label: 'Sálvia',
+    palette: { background: '#f7f8f4', surface: '#fdfefb', sand: '#e4e9dc', sandStrong: '#d3dcc8', line: '#dfe5d7', gold: '#9fb38a', goldInk: '#4e6a3f', brown: '#3f5a48', brownDeep: '#2f4537', ink: '#232b25', muted: '#5f6b62' },
+  },
+  lavanda: {
+    label: 'Lavanda',
+    palette: { background: '#f8f7fb', surface: '#fefdff', sand: '#e7e3f1', sandStrong: '#d8d1ea', line: '#e3deee', gold: '#a594d1', goldInk: '#5d4b93', brown: '#4e4470', brownDeep: '#3b3356', ink: '#25222f', muted: '#67627a' },
+  },
+  noir: {
+    label: 'Noir e champanhe',
+    palette: { background: '#f7f6f4', surface: '#ffffff', sand: '#ebe7e0', sandStrong: '#ddd6ca', line: '#e5e0d8', gold: '#b8975a', goldInk: '#7a5f2c', brown: '#2b2b2b', brownDeep: '#1a1a1a', ink: '#1f1f1f', muted: '#6b6763' },
+  },
+} satisfies Record<string, { label: string; palette: Palette }>;
+
+export type PaletteId = keyof typeof palettes;
+
+export const colors: Palette & typeof status = { ...palettes.dourado.palette, ...status };
+
+const HEX = /^#([0-9a-f]{6})$/i;
+
+export function isHexColor(v: string): boolean {
+  return HEX.test(v.trim());
+}
+
+function shade(hex: string, amount: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const mix = (c: number) => Math.round(amount < 0 ? c * (1 + amount) : c + (255 - c) * amount);
+  const r = mix((n >> 16) & 255);
+  const g = mix((n >> 8) & 255);
+  const b = mix(n & 255);
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+
+/** Aplica uma paleta pronta; `customPrimary` (#rrggbb) troca só a cor principal. */
+export function applyPalette(id: PaletteId, customPrimary?: string) {
+  const base = (palettes[id] ?? palettes.dourado).palette;
+  Object.assign(colors, base);
+  if (customPrimary && isHexColor(customPrimary)) {
+    colors.brown = customPrimary.toLowerCase();
+    colors.brownDeep = shade(customPrimary, -0.25);
+  }
+}
+
+/** Cor com transparência a partir de #rrggbb. */
+export function alpha(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
 
 export const fonts = {
   sans: 'Montserrat_400Regular',
@@ -37,19 +103,27 @@ export const radius = { card: 14, field: 10, pill: 999 } as const;
 
 export type Tone = 'sage' | 'amber' | 'clay' | 'mauve' | 'slate' | 'gold';
 
-export const toneColors: Record<Tone, { bg: string; fg: string }> = {
-  sage: { bg: colors.sageSoft, fg: colors.sage },
-  amber: { bg: colors.amberSoft, fg: colors.amber },
-  clay: { bg: colors.claySoft, fg: colors.clay },
-  mauve: { bg: colors.mauveSoft, fg: colors.mauve },
-  slate: { bg: colors.slateSoft, fg: colors.slate },
-  gold: { bg: colors.sand, fg: colors.goldInk },
-};
+export function toneColors(tone: Tone): { bg: string; fg: string } {
+  switch (tone) {
+    case 'sage':
+      return { bg: colors.sageSoft, fg: colors.sage };
+    case 'amber':
+      return { bg: colors.amberSoft, fg: colors.amber };
+    case 'clay':
+      return { bg: colors.claySoft, fg: colors.clay };
+    case 'mauve':
+      return { bg: colors.mauveSoft, fg: colors.mauve };
+    case 'slate':
+      return { bg: colors.slateSoft, fg: colors.slate };
+    case 'gold':
+      return { bg: colors.sand, fg: colors.goldInk };
+  }
+}
 
 export const shadow = {
-  shadowColor: '#5b4a3b',
-  shadowOpacity: 0.08,
-  shadowRadius: 14,
-  shadowOffset: { width: 0, height: 6 },
-  elevation: 2,
+  shadowColor: '#000',
+  shadowOpacity: 0.06,
+  shadowRadius: 12,
+  shadowOffset: { width: 0, height: 4 },
+  elevation: 1,
 } as const;

@@ -6,7 +6,7 @@ import { Button, Card, ConfirmDialog, Divider, EmptyState, Icon, InfoRow, Screen
 import { useDb } from '@/data/store';
 import { capitalize, dateKeyOf, longDate, money, shortDate, time } from '@/lib/format';
 import { bookingSourceLabel, nextStatuses, occupiesSchedule, signalState, statusActionLabel, statusMeta } from '@/lib/rules';
-import { colors } from '@/lib/theme';
+import { alpha, colors } from '@/lib/theme';
 import type { AppointmentStatus } from '@/lib/types';
 
 const DESTRUCTIVE = new Set<AppointmentStatus>(['cancelled_by_client', 'cancelled_by_business', 'no_show', 'rescheduled']);
@@ -32,7 +32,7 @@ export default function AppointmentDetail() {
 
   return (
     <Screen padBottom={48}>
-      <View style={{ backgroundColor: 'rgba(237,228,217,0.6)', borderRadius: 14, padding: 16, gap: 6 }}>
+      <View style={{ backgroundColor: alpha(colors.sand, 0.6), borderRadius: 14, padding: 16, gap: 6 }}>
         <StatusBadge status={a.status} />
         <Text variant="display" style={{ fontSize: 22, marginTop: 6 }}>{a.clientName}</Text>
         <Text variant="title" style={{ color: colors.brown }}>{a.serviceName}</Text>

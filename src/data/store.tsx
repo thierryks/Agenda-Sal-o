@@ -5,8 +5,8 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 
 import { newId } from '@/lib/format';
 import { endAtFor, findConflicts, nextStatuses, sortByStart } from '@/lib/rules';
-import type { Appointment, AppointmentStatus, BookingSource, Client, DbState, Service } from '@/lib/types';
-import { createSeed, DB_VERSION, TENANT_ID } from './seed';
+import type { Appointment, AppointmentStatus, BookingSource, Client, DbState, Service, StoreSettings } from '@/lib/types';
+import { createSeed, DB_VERSION, defaultSettings, TENANT_ID } from './seed';
 
 const DB_KEY = 'lmbeauty:db';
 const SESSION_KEY = 'lmbeauty:session';
@@ -44,6 +44,16 @@ export interface NewAppointmentInput {
 
 export type ClientInput = Omit<Client, 'id' | 'tenantId' | 'createdAt' | 'updatedAt' | 'active'>;
 export type ServiceInput = Omit<Service, 'id' | 'tenantId'>;
+export type SettingsInput = Partial<Omit<StoreSettings, 'tenantId' | 'updatedAt'>>;
+
+/** Atualiza dados salvos de versões anteriores sem perder o que a usuária criou. */
+function migrate(raw: DbState | (Omit<DbState, 'settings'> & { version: number })): DbState | null {
+  if (raw.version === DB_VERSION) return raw as DbState;
+  if (raw.version === 1) {
+    return { ...(raw as Omit<DbState, 'settings'>), version: DB_VERSION, settings: raw.tenants.map((t) => defaultSettings(t.id)) };
+  }
+  return null;
+}
 
 interface DbContextValue {
   ready: boolean;
@@ -52,7 +62,7 @@ interface DbContextValue {
   signOut(): Promise<void>;
   db: DbState;
   /** Só os dados da empresa da sessão. */
-  scoped: Omit<DbState, 'version' | 'tenants'> & { tenantName: string };
+  scoped: Omit<DbState, 'version' | 'tenants' | 'settings'> & { tenantName: string };
   checkAvailability(input: { serviceId: string; professionalId: string; startAt: string; ignoreId?: string }): { endAt: string; conflicts: Appointment[] } | null;
   createAppointment(input: NewAppointmentInput): Appointment;
   setAppointmentStatus(id: string, status: AppointmentStatus): void;
@@ -61,6 +71,9 @@ interface DbContextValue {
   updateClient(id: string, input: ClientInput): Client;
   setClientActive(id: string, active: boolean): void;
   saveService(id: string | null, input: ServiceInput): Service;
+  /** Configurações da loja da sessão (nome, perfil, cores, logo). */
+  settings: StoreSettings;
+  updateSettings(patch: SettingsInput): void;
   resetDemo(): void;
 }
 
@@ -77,8 +90,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       try {
         const [rawDb, rawSession] = await Promise.all([AsyncStorage.getItem(DB_KEY), AsyncStorage.getItem(SESSION_KEY)]);
         if (rawDb) {
-          const parsed = JSON.parse(rawDb) as DbState;
-          if (parsed.version === DB_VERSION) setDb(parsed);
+          const migrated = migrate(JSON.parse(rawDb));
+          if (migrated) setDb(migrated);
         }
         if (rawSession) setSession(JSON.parse(rawSession));
       } catch {
@@ -90,9 +103,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
+  // Grava no aparelho com um pequeno atraso, para não travar a tela a cada toque.
   useEffect(() => {
     if (!loaded.current) return;
-    AsyncStorage.setItem(DB_KEY, JSON.stringify(db)).catch(() => {});
+    const t = setTimeout(() => {
+      AsyncStorage.setItem(DB_KEY, JSON.stringify(db)).catch(() => {});
+    }, 400);
+    return () => clearTimeout(t);
   }, [db]);
 
   // Referência sempre atual para validações síncronas.
@@ -268,13 +285,28 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [tenantId],
   );
 
+  const settings = useMemo(() => db.settings.find((x) => x.tenantId === tenantId) ?? defaultSettings(tenantId), [db.settings, tenantId]);
+
+  const updateSettings = useCallback(
+    (patch: SettingsInput) => {
+      setDb((d) => {
+        const current = d.settings.find((x) => x.tenantId === tenantId) ?? defaultSettings(tenantId);
+        const next = { ...current, ...patch, tenantId, updatedAt: new Date().toISOString() };
+        const others = d.settings.filter((x) => x.tenantId !== tenantId);
+        return { ...d, settings: [...others, next] };
+      });
+    },
+    [tenantId],
+  );
+
   const resetDemo = useCallback(() => {
-    const fresh = createSeed();
+    // Mantém as configurações da loja; volta só os dados de exemplo.
+    const fresh = { ...createSeed(), settings: dbRef.current.settings };
     dbRef.current = fresh;
     setDb(fresh);
   }, []);
 
-  const value: DbContextValue = {
+  const value = useMemo<DbContextValue>(() => ({
     ready,
     session,
     signIn,
@@ -289,8 +321,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
     updateClient,
     setClientActive,
     saveService,
+    settings,
+    updateSettings,
     resetDemo,
-  };
+  }), [ready, session, signIn, signOut, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, findClientByPhone, createClient, updateClient, setClientActive, saveService, settings, updateSettings, resetDemo]);
 
   return <DbContext.Provider value={value}>{children}</DbContext.Provider>;
 }

@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Banner, Brand, Button, Field, Icon, Input, Monogram, Text } from '@/components/ui';
+import { Banner, Brand, Button, Field, Icon, Input, Logo, Text } from '@/components/ui';
 import { DEMO_LOGIN, useDb, ValidationError } from '@/data/store';
 import { formatPhone, maskPhone, normalizePhone } from '@/lib/format';
-import { colors } from '@/lib/theme';
+import { alpha, colors } from '@/lib/theme';
 
 export default function LoginScreen() {
   const { signIn } = useDb();
@@ -43,7 +43,7 @@ export default function LoginScreen() {
       <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
         <View style={{ width: '100%', maxWidth: 400, alignSelf: 'center', gap: 20 }}>
           <View style={{ alignItems: 'center', backgroundColor: colors.sand, borderRadius: 20, paddingVertical: 28, gap: 6 }}>
-            <Monogram size={84} />
+            <Logo size={84} />
             <Brand />
             <Text variant="script" style={{ marginTop: 10, textAlign: 'center' }}>Mais do que cílios, é autoestima.</Text>
           </View>
@@ -72,7 +72,7 @@ export default function LoginScreen() {
             <Button label="Esqueci minha senha" variant="link" size="sm" onPress={() => setForgot((f) => !f)} />
           </View>
           {forgot ? (
-            <View style={{ backgroundColor: 'rgba(237,228,217,0.7)', borderRadius: 12, padding: 12 }}>
+            <View style={{ backgroundColor: alpha(colors.sand, 0.7), borderRadius: 12, padding: 12 }}>
               <Text variant="small" style={{ color: colors.ink }}>A recuperação de acesso por código chega numa próxima etapa. Por enquanto, fale com o suporte do sistema.</Text>
             </View>
           ) : null}

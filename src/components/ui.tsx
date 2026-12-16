@@ -2,6 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -17,8 +18,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useDb } from '@/data/store';
 import { statusMeta } from '@/lib/rules';
-import { colors, fonts, radius, shadow, toneColors, type Tone } from '@/lib/theme';
+import { alpha, colors, fonts, radius, shadow, toneColors, type Tone } from '@/lib/theme';
 import type { AppointmentStatus } from '@/lib/types';
 
 export type IconName = ComponentProps<typeof Feather>['name'];
@@ -49,22 +51,35 @@ export function Text({ variant = 'body', style, ...rest }: TextProps & { variant
 
 // Marca ------------------------------------------------------------------
 
-export function Monogram({ size = 44 }: { size?: number }) {
+function Monogram({ size }: { size: number }) {
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <RNText style={{ fontFamily: fonts.display, fontSize: size * 0.55, color: colors.gold, letterSpacing: -2 }}>LM</RNText>
+      <RNText style={{ fontFamily: fonts.display, fontSize: size * 0.55, color: colors.gold, letterSpacing: -2 }}>{monogramOf(useDb().settings.storeName)}</RNText>
       <View style={{ position: 'absolute', bottom: size * 0.12, width: size * 0.7, height: 1.2, backgroundColor: colors.gold, borderRadius: 1, transform: [{ rotate: '-6deg' }] }} />
     </View>
   );
 }
 
+function monogramOf(name: string) {
+  const parts = name.split(' ').filter((p) => p.length > 2);
+  return (parts.slice(0, 2).map((p) => p[0]).join('') || name.slice(0, 2)).toUpperCase();
+}
+
+/** Logo da loja: a imagem enviada em Configurações ou o monograma com as iniciais. */
+export function Logo({ size = 44 }: { size?: number }) {
+  const { logoUri } = useDb().settings;
+  if (logoUri) return <Image source={{ uri: logoUri }} style={{ width: size, height: size, borderRadius: size * 0.22 }} accessibilityIgnoresInvertColors />;
+  return <Monogram size={size} />;
+}
+
 export function Brand({ compact }: { compact?: boolean }) {
+  const { storeName, tagline } = useDb().settings;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <Monogram size={compact ? 38 : 48} />
-      <View>
-        <RNText style={{ fontFamily: fonts.display, fontSize: compact ? 14 : 16, letterSpacing: 2.4, color: colors.brown }}>Letícia Mariana</RNText>
-        <RNText style={{ fontFamily: fonts.sansMedium, fontSize: 10, letterSpacing: 4.5, color: colors.goldInk, marginTop: 3 }}>BEAUTY</RNText>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
+      <Logo size={compact ? 38 : 48} />
+      <View style={{ flexShrink: 1 }}>
+        <RNText numberOfLines={1} style={{ fontFamily: fonts.display, fontSize: compact ? 14 : 16, letterSpacing: 2.4, color: colors.brown }}>{storeName}</RNText>
+        {tagline ? <RNText numberOfLines={1} style={{ fontFamily: fonts.sansMedium, fontSize: 10, letterSpacing: 4.5, color: colors.goldInk, marginTop: 3 }}>{tagline.toUpperCase()}</RNText> : null}
       </View>
     </View>
   );
@@ -98,7 +113,7 @@ export function PageHeader({ title, description, right }: { title: string; descr
 }
 
 export function Card({ children, style, attention }: { children: ReactNode; style?: StyleProp<ViewStyle>; attention?: boolean }) {
-  return <View style={[styles.card, attention && { borderColor: 'rgba(212,175,55,0.6)' }, style]}>{children}</View>;
+  return <View style={[styles.card, attention && { borderColor: alpha(colors.gold, 0.6) }, style]}>{children}</View>;
 }
 
 export function CardHeader({ title, right }: { title: string; right?: ReactNode }) {
@@ -206,7 +221,7 @@ export function Fab({ label, onPress }: { label: string; onPress: () => void }) 
 const toneIcon: Record<Tone, IconName> = { sage: 'check-circle', amber: 'clock', clay: 'x-circle', mauve: 'star', slate: 'check', gold: 'repeat' };
 
 export function Badge({ tone, label, icon }: { tone: Tone; label: string; icon?: IconName }) {
-  const t = toneColors[tone];
+  const t = toneColors(tone);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 26, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: t.bg, alignSelf: 'flex-start' }}>
       <Feather name={icon ?? toneIcon[tone]} size={12} color={t.fg} />
@@ -225,7 +240,7 @@ export function StatusBadge({ status }: { status: AppointmentStatus }) {
 // Avisos -----------------------------------------------------------------
 
 export function Banner({ tone = 'clay', title, children }: { tone?: Tone; title: string; children?: ReactNode }) {
-  const t = toneColors[tone];
+  const t = toneColors(tone);
   const icon: IconName = tone === 'sage' ? 'check-circle' : tone === 'clay' ? 'alert-circle' : 'alert-triangle';
   return (
     <View style={{ flexDirection: 'row', gap: 10, padding: 14, borderRadius: 12, backgroundColor: t.bg, borderWidth: 1, borderColor: t.bg }}>
@@ -276,7 +291,7 @@ export function Input({ invalid, style, multiline, ...rest }: TextInputProps & {
   const [focused, setFocused] = useState(false);
   return (
     <TextInput
-      placeholderTextColor="rgba(116,101,90,0.7)"
+      placeholderTextColor={alpha(colors.muted, 0.7)}
       {...rest}
       multiline={multiline}
       onFocus={(e) => {
@@ -345,7 +360,7 @@ export function ChipGroup<T extends string>({ options, value, onChange, wrap }: 
         }}
       >
         <RNText style={{ fontFamily: fonts.sansMedium, fontSize: 13, color: active ? colors.background : colors.brown }}>{o.label}</RNText>
-        {o.count !== undefined ? <RNText style={{ fontFamily: fonts.sans, fontSize: 12, color: active ? 'rgba(249,248,244,0.8)' : colors.muted }}>{o.count}</RNText> : null}
+        {o.count !== undefined ? <RNText style={{ fontFamily: fonts.sans, fontSize: 12, color: active ? alpha(colors.background, 0.8) : colors.muted }}>{o.count}</RNText> : null}
       </Pressable>
     );
   });
@@ -376,7 +391,7 @@ export function Select({ value, options, placeholder, onChange, title, invalid, 
         accessibilityLabel={`${title}: ${selected?.label ?? placeholder}`}
         style={[styles.input, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', opacity: disabled ? 0.5 : 1 }, invalid && { borderColor: colors.clay }]}
       >
-        <RNText numberOfLines={1} style={{ flex: 1, fontFamily: fonts.sans, fontSize: 15, color: selected ? colors.ink : 'rgba(116,101,90,0.8)' }}>
+        <RNText numberOfLines={1} style={{ flex: 1, fontFamily: fonts.sans, fontSize: 15, color: selected ? colors.ink : alpha(colors.muted, 0.8) }}>
           {selected?.label ?? placeholder}
         </RNText>
         <Feather name="chevron-down" size={18} color={colors.muted} />
@@ -391,7 +406,7 @@ export function Select({ value, options, placeholder, onChange, title, invalid, 
                 onChange(o.value);
                 setOpen(false);
               }}
-              style={({ pressed }) => ({ paddingVertical: 13, paddingHorizontal: 14, borderRadius: 12, backgroundColor: active ? colors.sand : pressed ? 'rgba(237,228,217,0.6)' : 'transparent', flexDirection: 'row', alignItems: 'center', gap: 10 })}
+              style={({ pressed }) => ({ paddingVertical: 13, paddingHorizontal: 14, borderRadius: 12, backgroundColor: active ? colors.sand : pressed ? alpha(colors.sand, 0.6) : 'transparent', flexDirection: 'row', alignItems: 'center', gap: 10 })}
             >
               <View style={{ flex: 1 }}>
                 <Text variant="label">{o.label}</Text>
@@ -411,7 +426,7 @@ export function Sheet({ visible, onClose, title, children, footer }: { visible: 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(68,55,43,0.35)' }]} onPress={onClose} accessibilityLabel="Fechar" />
+        <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: alpha(colors.brownDeep, 0.35) }]} onPress={onClose} accessibilityLabel="Fechar" />
         <View style={{ maxHeight: '85%', backgroundColor: colors.background, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: Math.max(insets.bottom, 12), width: '100%', maxWidth: 720, alignSelf: 'center' }}>
           <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.sandStrong, marginTop: 10 }} />
           <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8 }}>
@@ -433,7 +448,7 @@ export function Sheet({ visible, onClose, title, children, footer }: { visible: 
 export function ConfirmDialog({ visible, title, description, confirmLabel, onConfirm, onCancel, danger }: { visible: boolean; title: string; description: string; confirmLabel: string; onConfirm: () => void; onCancel: () => void; danger?: boolean }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: 'rgba(68,55,43,0.35)' }}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: alpha(colors.brownDeep, 0.35) }}>
         <View style={{ width: '100%', maxWidth: 420, backgroundColor: colors.background, borderRadius: 18, padding: 22, gap: 10 }}>
           <Text variant="heading">{title}</Text>
           <Text variant="small">{description}</Text>
@@ -458,24 +473,12 @@ export function InfoRow({ label, value }: { label: string; value?: ReactNode }) 
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: 16,
-    ...shadow,
+// Estilos calculados na hora, para acompanhar a paleta escolhida.
+const styles = {
+  get card(): ViewStyle {
+    return { backgroundColor: colors.surface, borderRadius: radius.card, borderWidth: 1, borderColor: colors.line, padding: 16, ...shadow };
   },
-  input: {
-    minHeight: 46,
-    borderRadius: radius.field,
-    borderWidth: 1,
-    borderColor: colors.sandStrong,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 14,
-    fontFamily: fonts.sans,
-    fontSize: 15,
-    color: colors.ink,
+  get input(): TextStyle {
+    return { minHeight: 46, borderRadius: radius.field, borderWidth: 1, borderColor: colors.sandStrong, backgroundColor: colors.surface, paddingHorizontal: 14, fontFamily: fonts.sans, fontSize: 15, color: colors.ink };
   },
-});
+};
