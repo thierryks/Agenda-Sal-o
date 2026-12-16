@@ -72,9 +72,10 @@ function RootStack() {
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        <Stack.Screen name="nova-senha" options={{ headerShown: false, title: 'Nova senha' }} />
         <Stack.Protected guard={!session}>
           <Stack.Screen name="login" options={{ headerShown: false, title: 'Entrar' }} />
+          {/* O link do e-mail abre sem sessão no app; a sessão só entra depois de gravar a senha. */}
+          <Stack.Screen name="nova-senha" options={{ headerShown: false, title: 'Nova senha' }} />
         </Stack.Protected>
         <Stack.Protected guard={needsStore}>
           <Stack.Screen name="criar-loja" options={{ headerShown: false, title: 'Criar loja' }} />
