@@ -8,7 +8,7 @@ import { Button, Card, ChipGroup, ConfirmDialog, Divider, EmptyState, Icon, Info
 import { useDb, useNow } from '@/data/store';
 import { dayMonth, formatPhone, shortDate, whatsappUrl } from '@/lib/format';
 import { clientOverviews, clientSourceLabel, occupiesSchedule, studioSettings } from '@/lib/rules';
-import { alpha, colors } from '@/lib/theme';
+import { alpha, colors, fs } from '@/lib/theme';
 
 type Tab = 'geral' | 'agendamentos' | 'historico' | 'observacoes';
 
@@ -57,7 +57,7 @@ export default function ClientProfile() {
     <Screen padBottom={48}>
       <Stack.Screen options={{ title: client.fullName.split(' ')[0] }} />
       <View style={{ gap: 8 }}>
-        <Text variant="display" style={{ fontSize: 24 }}>{client.fullName}</Text>
+        <Text variant="display" style={{ fontSize: fs(24) }}>{client.fullName}</Text>
         <Pressable onPress={() => Linking.openURL(whatsappUrl(client.phone))} accessibilityLabel={`Abrir WhatsApp de ${client.fullName}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Icon name="message-circle" size={16} color={colors.goldInk} />
           <Text variant="label" style={{ color: colors.goldInk, textDecorationLine: 'underline' }}>{formatPhone(client.phone)}</Text>
@@ -100,7 +100,7 @@ export default function ClientProfile() {
               ['Faltas', overview.timeline.noShows],
             ].map(([label, n]) => (
               <View key={label} style={{ flex: 1, backgroundColor: alpha(colors.sand, 0.5), borderRadius: 12, paddingVertical: 12, alignItems: 'center' }}>
-                <Text variant="value" style={{ fontSize: 20 }}>{n}</Text>
+                <Text variant="value" style={{ fontSize: fs(20) }}>{n}</Text>
                 <Text variant="caption">{label}</Text>
               </View>
             ))}
@@ -158,7 +158,7 @@ export default function ClientProfile() {
               showRestricted ? (
                 <>
                   <View style={{ backgroundColor: colors.surface, borderRadius: 10, padding: 12 }}>
-                    <Text variant="body" style={{ fontSize: 14 }}>{client.sensitivities}</Text>
+                    <Text variant="body" style={{ fontSize: fs(14) }}>{client.sensitivities}</Text>
                   </View>
                   <Button label="Ocultar" icon="eye-off" size="sm" variant="secondary" style={{ alignSelf: 'flex-start' }} onPress={() => setShowRestricted(false)} />
                 </>

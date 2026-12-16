@@ -4,18 +4,40 @@ import { Montserrat_400Regular, Montserrat_500Medium, Montserrat_600SemiBold, Mo
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Logo } from '@/components/ui';
 import { DataProvider, useDb } from '@/data/store';
-import { applyPalette, colors, fonts, type PaletteId } from '@/lib/theme';
+import { applySchedule } from '@/lib/rules';
+import { applyTheme, colors, fonts, fs } from '@/lib/theme';
 
 function RootStack() {
+  // As cores ficam num objeto do módulo (mutável). Sem isto, o React Compiler guardaria
+  // as opções do cabeçalho com as cores antigas ao trocar o tema.
+  'use no memo';
   const { ready, session, settings } = useDb();
-  // Ao trocar a paleta, aplica as cores e redesenha o app inteiro (a chave muda).
-  const themeKey = `${settings.paletteId}|${settings.customPrimary ?? ''}`;
-  applyPalette(settings.paletteId as PaletteId, settings.customPrimary);
+  const scheme = useColorScheme();
+  const dark = settings.themeMode === 'dark' || (settings.themeMode === 'system' && scheme === 'dark');
+  // Ao mudar aparência ou regras da agenda, aplica e redesenha o app inteiro (a chave muda).
+  const themeKey = [
+    settings.paletteId,
+    settings.customPrimary,
+    settings.customAccent,
+    settings.customText,
+    dark,
+    settings.textScale,
+    settings.openingTime,
+    settings.closingTime,
+    settings.workingWeekdays.join(''),
+    settings.slotStepMinutes,
+    settings.minFreeSlotMinutes,
+    settings.maintenanceFromDays,
+    settings.maintenanceToDays,
+    settings.newClientDays,
+  ].join('|');
+  applyTheme({ paletteId: settings.paletteId, customPrimary: settings.customPrimary, customAccent: settings.customAccent, customText: settings.customText, dark, textScale: settings.textScale });
+  applySchedule(settings);
   if (!ready) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background, gap: 12 }}>
@@ -26,31 +48,45 @@ function RootStack() {
   }
   const loggedIn = !!session;
   return (
-    <Stack
-      key={themeKey}
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.background },
-        headerTintColor: colors.brown,
-        headerTitleStyle: { fontFamily: fonts.display, fontSize: 17, color: colors.brown },
-        headerShadowVisible: false,
-        headerBackButtonDisplayMode: 'minimal',
-        contentStyle: { backgroundColor: colors.background },
-      }}
-    >
-      <Stack.Protected guard={!loggedIn}>
-        <Stack.Screen name="login" options={{ headerShown: false, title: 'Entrar' }} />
-      </Stack.Protected>
-      <Stack.Protected guard={loggedIn}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Início' }} />
-        <Stack.Screen name="agendamento/novo" options={{ title: 'Novo agendamento', presentation: 'modal' }} />
-        <Stack.Screen name="agendamento/[id]" options={{ title: 'Agendamento' }} />
-        <Stack.Screen name="cliente/novo" options={{ title: 'Nova cliente', presentation: 'modal' }} />
-        <Stack.Screen name="cliente/[id]" options={{ title: 'Cliente' }} />
-        <Stack.Screen name="cliente/editar/[id]" options={{ title: 'Editar cliente', presentation: 'modal' }} />
-        <Stack.Screen name="servico/[id]" options={{ title: 'Serviço', presentation: 'modal' }} />
-        <Stack.Screen name="configuracoes" options={{ title: 'Configurações' }} />
-      </Stack.Protected>
-    </Stack>
+    <>
+      <StatusBar style={dark ? 'light' : 'dark'} />
+      <Stack
+        key={themeKey}
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.background },
+          headerTintColor: colors.brown,
+          headerTitleStyle: { fontFamily: fonts.display, fontSize: fs(17), color: colors.brown },
+          headerShadowVisible: false,
+          headerBackButtonDisplayMode: 'minimal',
+          contentStyle: { backgroundColor: colors.background },
+        }}
+      >
+        <Stack.Protected guard={!loggedIn}>
+          <Stack.Screen name="login" options={{ headerShown: false, title: 'Entrar' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={loggedIn}>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Início' }} />
+          <Stack.Screen name="agendamento/novo" options={{ title: 'Novo agendamento', presentation: 'modal' }} />
+          <Stack.Screen name="agendamento/[id]" options={{ title: 'Agendamento' }} />
+          <Stack.Screen name="cliente/novo" options={{ title: 'Nova cliente', presentation: 'modal' }} />
+          <Stack.Screen name="cliente/[id]" options={{ title: 'Cliente' }} />
+          <Stack.Screen name="cliente/editar/[id]" options={{ title: 'Editar cliente', presentation: 'modal' }} />
+          <Stack.Screen name="servico/[id]" options={{ title: 'Serviço', presentation: 'modal' }} />
+          <Stack.Screen name="configuracoes/index" options={{ title: 'Configurações' }} />
+          <Stack.Screen name="configuracoes/perfil" options={{ title: 'Perfil e loja' }} />
+          <Stack.Screen name="configuracoes/aparencia" options={{ title: 'Aparência' }} />
+          <Stack.Screen name="configuracoes/equipe" options={{ title: 'Equipe' }} />
+          <Stack.Screen name="configuracoes/profissional/[id]" options={{ title: 'Profissional', presentation: 'modal' }} />
+          <Stack.Screen name="configuracoes/agenda" options={{ title: 'Agenda' }} />
+          <Stack.Screen name="configuracoes/seguranca" options={{ title: 'Conta e segurança' }} />
+          <Stack.Screen name="bloqueios/index" options={{ title: 'Bloqueios de horário' }} />
+          <Stack.Screen name="bloqueios/novo" options={{ title: 'Bloquear horário', presentation: 'modal' }} />
+          <Stack.Screen name="financeiro/index" options={{ title: 'Financeiro' }} />
+          <Stack.Screen name="financeiro/despesa/[id]" options={{ title: 'Despesa', presentation: 'modal' }} />
+          <Stack.Screen name="relatorios" options={{ title: 'Relatórios' }} />
+        </Stack.Protected>
+      </Stack>
+    </>
   );
 }
 
@@ -68,7 +104,6 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <DataProvider>
-        <StatusBar style="dark" />
         <RootStack />
       </DataProvider>
     </SafeAreaProvider>

@@ -5,6 +5,7 @@ O app hoje guarda tudo no próprio aparelho. Esta pasta já deixa pronto o banco
 ## O que já está pronto
 
 - `supabase/migrations/20261216220000_init.sql`: as tabelas, as regras e a segurança.
+- `supabase/migrations/20261217000000_equipe_financeiro_bloqueios.sql`: especialidades e cor das profissionais, aparência e regras da agenda nas configurações, pagamento ao concluir, despesas e bloqueios de horário.
 - `supabase/seed.sql`: os mesmos dados fictícios do app, com datas contadas a partir de hoje.
 - `src/data/supabase/mappers.ts`: converte as tabelas para os tipos do app e de volta.
 
@@ -24,10 +25,12 @@ O esquema foi testado num Postgres 16. A migração e o seed rodam sem erro. Um 
 | `client_sensitive_notes` | Alergias e sensibilidades, separadas do resto do cadastro. |
 | `appointments` | Os agendamentos. O fim (`end_at`) já inclui o tempo de preparo. |
 | `appointment_status_history` | O histórico de status, preenchido por um gatilho do banco. |
+| `time_blocks` | Bloqueios de horário (folga, almoço, curso). Sem profissional vale para o studio todo. |
+| `expenses` | Despesas do financeiro, em centavos, por categoria. |
 
 ### Regras que o próprio banco garante
 
-- **Sem horário duplo:** dois agendamentos ativos da mesma profissional não podem se sobrepor (`appointments_no_overlap`). Cancelados, faltas e remarcados não contam. Se o app tentar, o erro vem com o código `23P01`.
+- **Sem horário duplo:** dois agendamentos ativos da mesma profissional não podem se sobrepor (`appointments_no_overlap`). Cancelados, faltas e remarcados não contam. Se o app tentar, o erro vem com o código `23P01`. O mesmo código aparece ao tentar marcar dentro de um bloqueio de horário.
 - **Cada loja só vê o que é seu:** todas as tabelas têm RLS (segurança por linha), e quem não é membro da loja não lê nem grava nada.
 - **Só a dona muda certas coisas:** as configurações e a equipe. Apagar cliente ou serviço também é só com a dona, e o app desativa em vez de apagar.
 - **Logo:** o arquivo vai no bucket público `logos`, no caminho `<id da loja>/logo.jpg`. Só a dona pode enviar ou trocar.
@@ -36,7 +39,7 @@ O esquema foi testado num Postgres 16. A migração e o seed rodam sem erro. Um 
 ## Como subir
 
 1. Crie um projeto em https://supabase.com. A região "South America (São Paulo)" fica mais perto de você.
-2. No painel, abra **SQL Editor** e rode o conteúdo de `supabase/migrations/20261216220000_init.sql`.
+2. No painel, abra **SQL Editor** e rode, nesta ordem, os arquivos de `supabase/migrations/` (primeiro o `20261216220000_init.sql`, depois o `20261217000000_equipe_financeiro_bloqueios.sql`).
 3. Para ter os dados de exemplo, rode também `supabase/seed.sql`. Se preferir, comece vazio.
 4. Em **Authentication**, crie seu usuário (e-mail e senha, ou telefone).
 5. Ligue seu usuário à loja de exemplo no SQL Editor, trocando o e-mail:

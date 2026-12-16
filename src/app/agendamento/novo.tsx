@@ -8,14 +8,15 @@ import { Banner, Button, ChipGroup, Field, Input, Screen, Select, Text } from '@
 import { ConflictError, useDb, useNow, ValidationError } from '@/data/store';
 import { addDays, capitalize, duration, longDate, money, time, todayKey, toIso } from '@/lib/format';
 import { bookingSourceLabel, initialStatuses, isWorkingDay, slotTimes, statusMeta, studioSettings, timeToMinutes } from '@/lib/rules';
-import { colors, fonts } from '@/lib/theme';
+import { colors, fonts, fs } from '@/lib/theme';
 import type { AppointmentStatus, BookingSource } from '@/lib/types';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export default function NewAppointment() {
   const params = useLocalSearchParams<{ data?: string; hora?: string; profissional?: string; cliente?: string }>();
-  const { scoped, checkAvailability, createAppointment } = useDb();
+  const { scoped, checkAvailability, createAppointment, bookableProfessionals: profs, settings } = useDb();
+  const solo = settings.teamMode === 'solo';
   const today = todayKey();
   const nowMs = useNow();
   // Depois do horário de fechamento, sugere o próximo dia.
@@ -25,7 +26,6 @@ export default function NewAppointment() {
 
   const clients = scoped.clients.filter((c) => c.active);
   const services = scoped.services.filter((s) => s.active);
-  const profs = scoped.professionals.filter((p) => p.active);
 
   const [clientId, setClientId] = useState(params.cliente && clients.some((c) => c.id === params.cliente) ? params.cliente : '');
   const [serviceId, setServiceId] = useState('');
@@ -51,12 +51,13 @@ export default function NewAppointment() {
       const r = checkAvailability({ serviceId: service.id, professionalId, startAt });
       // O atendimento (sem o preparo) precisa terminar até o fechamento.
       const fits = timeToMinutes(t) + service.durationMinutes <= timeToMinutes(studioSettings.closingTime);
-      return { t, free: !past && fits && !!r && r.conflicts.length === 0, past };
+      return { t, free: !past && fits && !!r && r.conflicts.length === 0 && r.blocks.length === 0, past };
     });
   }, [date, serviceId, scoped.services, professionalId, checkAvailability, nowMs]);
 
   const availability = service && professionalId && hour ? checkAvailability({ serviceId: service.id, professionalId, startAt: toIso(date, hour) }) : null;
   const conflicts = availability?.conflicts ?? [];
+  const blocked = availability?.blocks ?? [];
 
   function submit() {
     const e: Record<string, string> = {};
@@ -75,6 +76,10 @@ export default function NewAppointment() {
     } catch (err) {
       if (err instanceof ConflictError) {
         const c = err.conflicts[0];
+        if (!c && err.blocks[0]) {
+          setFormError({ title: 'Este horário está bloqueado na agenda. O agendamento não foi salvo.', detail: `Motivo: ${err.blocks[0].reason}.` });
+          return;
+        }
         setFormError({ title: 'Este horário já está ocupado. O agendamento não foi salvo.', detail: c ? `${c.clientName} está das ${time(c.startAt)} às ${time(c.endAt)} com ${c.professionalName}. Escolha outro horário ou outra profissional.` : undefined });
         return;
       }
@@ -94,9 +99,13 @@ export default function NewAppointment() {
         <Select title="Escolha o serviço" placeholder="Escolha o serviço" value={serviceId} onChange={setServiceId} invalid={!!errors.serviceId} options={services.map((s) => ({ value: s.id, label: s.name, detail: `${duration(s.durationMinutes)} + ${s.preparationIntervalMinutes} min de preparo · ${money(s.priceInCents)}` }))} />
       </Field>
 
-      <Field label="Profissional" error={errors.professionalId}>
-        <ChipGroup wrap options={profs.map((p) => ({ value: p.id, label: p.name }))} value={professionalId} onChange={setProfessionalId} />
-      </Field>
+      {!solo ? (
+        <Field label="Profissional" error={errors.professionalId}>
+          <ChipGroup wrap options={profs.map((p) => ({ value: p.id, label: p.name }))} value={professionalId} onChange={setProfessionalId} />
+        </Field>
+      ) : errors.professionalId ? (
+        <Banner title="Nenhuma profissional ativa. Cadastre quem atende em Configurações > Equipe." />
+      ) : null}
 
       <Field label="Data" hint={capitalize(longDate(date))}>
         <DateStrip value={date} onChange={setDate} start={today} count={45} />
@@ -116,7 +125,7 @@ export default function NewAppointment() {
                 accessibilityLabel={`${t}${free ? '' : ', ocupado'}`}
                 style={{ width: 66, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: active ? colors.brown : colors.sandStrong, backgroundColor: active ? colors.brown : free ? colors.surface : colors.sand, opacity: free || active ? 1 : 0.45 }}
               >
-                <Text style={{ fontFamily: fonts.sansMedium, fontSize: 14, color: active ? colors.background : colors.brown, textDecorationLine: free || active ? 'none' : 'line-through' }}>{t}</Text>
+                <Text style={{ fontFamily: fonts.sansMedium, fontSize: fs(14), color: active ? colors.background : colors.brown, textDecorationLine: free || active ? 'none' : 'line-through' }}>{t}</Text>
               </Pressable>
             );
           })}
@@ -125,10 +134,15 @@ export default function NewAppointment() {
 
       {service && professionalId && !slots.some((x) => x.free) ? (
         <Banner tone="amber" title="Nenhum horário livre neste dia">
-          Para este serviço com esta profissional não sobra espaço na agenda. Tente outro dia ou outra profissional.
+          {solo ? 'Para este serviço não sobra espaço na agenda. Tente outro dia.' : 'Para este serviço com esta profissional não sobra espaço na agenda. Tente outro dia ou outra profissional.'}
         </Banner>
       ) : null}
-      {availability && service && conflicts.length === 0 ? (
+      {blocked.length > 0 ? (
+        <Banner tone="amber" title="Horário bloqueado">
+          {blocked.map((b) => `${b.reason}, das ${time(b.startAt)} às ${time(b.endAt)}.`).join(' ')}
+        </Banner>
+      ) : null}
+      {availability && service && conflicts.length === 0 && blocked.length === 0 ? (
         <Banner tone="sage" title="Horário livre.">
           <Text variant="small" style={{ color: colors.ink }}>
             Termina às {time(availability.endAt)} ({duration(service.durationMinutes)} + {service.preparationIntervalMinutes} min de preparo). Valor: {money(service.priceInCents)}.
@@ -162,7 +176,7 @@ export default function NewAppointment() {
       </Field>
 
       <View style={{ gap: 10, marginTop: 6 }}>
-        <Button label="Salvar agendamento" size="lg" onPress={submit} disabled={conflicts.length > 0} />
+        <Button label="Salvar agendamento" size="lg" onPress={submit} disabled={conflicts.length > 0 || blocked.length > 0} />
         <Button label="Cancelar" variant="secondary" onPress={() => router.back()} />
       </View>
     </Screen>

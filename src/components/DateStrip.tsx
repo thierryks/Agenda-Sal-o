@@ -2,7 +2,7 @@ import { Pressable, ScrollView } from 'react-native';
 
 import { addDays, longDate, parseDateKey, todayKey, weekdayShort } from '@/lib/format';
 import { isWorkingDay } from '@/lib/rules';
-import { colors, fonts } from '@/lib/theme';
+import { colors, fonts, fs } from '@/lib/theme';
 import { Text } from './ui';
 
 export function DateStrip({ value, onChange, start, count = 21 }: { value: string; onChange: (k: string) => void; start?: string; count?: number }) {
@@ -22,8 +22,8 @@ export function DateStrip({ value, onChange, start, count = 21 }: { value: strin
             accessibilityState={{ selected: active }}
             style={{ width: 54, paddingVertical: 8, borderRadius: 14, alignItems: 'center', backgroundColor: active ? colors.brown : colors.surface, borderWidth: 1, borderColor: active ? colors.brown : k === today ? colors.gold : colors.line, opacity: closed && !active ? 0.55 : 1 }}
           >
-            <Text style={{ fontFamily: fonts.sansMedium, fontSize: 11, color: active ? colors.background : colors.muted }}>{weekdayShort(k)}</Text>
-            <Text style={{ fontFamily: fonts.sansSemibold, fontSize: 18, color: active ? colors.background : colors.brown }}>{parseDateKey(k).getDate()}</Text>
+            <Text style={{ fontFamily: fonts.sansMedium, fontSize: fs(11), color: active ? colors.background : colors.muted }}>{weekdayShort(k)}</Text>
+            <Text style={{ fontFamily: fonts.sansSemibold, fontSize: fs(18), color: active ? colors.background : colors.brown }}>{parseDateKey(k).getDate()}</Text>
           </Pressable>
         );
       })}

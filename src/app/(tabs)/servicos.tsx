@@ -7,7 +7,7 @@ import { Badge, Button, Card, ChipGroup, EmptyState, Fab, Icon, PageHeader, Sear
 import { useDb } from '@/data/store';
 import { duration, money, normalizeText } from '@/lib/format';
 import { categoryLabel } from '@/lib/rules';
-import { colors } from '@/lib/theme';
+import { colors, fs } from '@/lib/theme';
 import type { Service } from '@/lib/types';
 
 type F = 'active' | 'inactive' | 'all';
@@ -49,7 +49,7 @@ export default function ServicesScreen() {
                 {s.description ? <Text variant="small">{s.description}</Text> : null}
                 <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 4 }}>
                   <View>
-                    <Text variant="value" style={{ fontSize: 20 }}>{money(s.priceInCents)}</Text>
+                    <Text variant="value" style={{ fontSize: fs(20) }}>{money(s.priceInCents)}</Text>
                     <View style={{ flexDirection: 'row', gap: 5, alignItems: 'center', marginTop: 2 }}>
                       <Icon name="clock" size={13} />
                       <Text variant="caption">{duration(s.durationMinutes)} + {s.preparationIntervalMinutes} min de preparo</Text>

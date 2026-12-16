@@ -18,10 +18,19 @@ App de agenda e gestão para studio de extensão de cílios. Um só código em *
 - **Status do atendimento**: confirmar, pedir/receber sinal, iniciar, concluir, falta, cancelar, remarcar, com **histórico de alterações**.
 - **Clientes**: busca por nome ou telefone, filtros (ativas, manutenção pendente, novas, inativas), aviso de telefone duplicado, perfil com abas, **manutenção sugerida (15–20 dias)**, alergias com acesso restrito, link para WhatsApp.
 - **Serviços**: cadastro e edição com preço, duração, preparo e ativo/inativo.
-- **Configurações**: seu nome, nome da loja e complemento, **logo** (da galeria) e **cores do app** (5 paletas prontas ou uma cor principal própria).
+- **Configurações**:
+  - **Perfil e loja**: seu nome, nome da loja e complemento, **logo** (da galeria).
+  - **Equipe**: salão de uma pessoa só ou com equipe, profissionais com **especialidades** (lash, nail, cabelo, sobrancelha, maquiagem...) e uma cor para cada na agenda.
+  - **Aparência**: modo **claro, escuro ou automático**, tamanho do texto e dos botões, 5 paletas ou cores próprias (principal, destaque e letras).
+  - **Agenda**: abertura e fechamento, dias de atendimento, intervalo entre horários, tempo mínimo livre, janela de manutenção e confirmação antes de cancelar.
+  - **Conta e segurança**: trocar senha.
+- **Bloquear horário**: folga, almoço, curso ou dia inteiro, para uma profissional ou para o studio todo. Some dos horários livres.
+- **Financeiro**: ao concluir, registra quanto e como a cliente pagou (Pix, dinheiro, cartão). Entradas, sinais recebidos, despesas por categoria, saldo, a receber e ticket médio por período.
+- **Relatórios**: agendamentos, faturamento, cancelamentos e faltas, serviços mais feitos, por profissional, dias e horários mais cheios, clientes novas e que voltaram, como marcaram.
+- **Recuperar senha**: no login (nesta versão volta para a senha inicial; com o Supabase será por código).
 - Os dados ficam **salvos no aparelho** (AsyncStorage / localStorage no navegador). Em "Mais" dá para restaurar os dados de exemplo.
 
-Em breve: financeiro, relatórios, horário e equipe, bloquear horário, recuperar senha, fotos/anamnese, login real com Supabase.
+Em breve: fotos/anamnese, login real com Supabase.
 
 ## Banco de dados (Supabase)
 

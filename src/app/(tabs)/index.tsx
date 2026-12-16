@@ -6,8 +6,8 @@ import { AppointmentRow, openAppointment, TabScreen } from '@/components/shared'
 import { Button, Card, CardHeader, EmptyState, Fab, Icon, PageHeader, Text, type IconName } from '@/components/ui';
 import { useDb, useNow } from '@/data/store';
 import { capitalize, dateKeyOf, greeting, longDate, mediumDate, money, time, todayKey } from '@/lib/format';
-import { dashboardSummary } from '@/lib/rules';
-import { colors } from '@/lib/theme';
+import { dashboardSummary, financeSummary, periodFor } from '@/lib/rules';
+import { colors, fs } from '@/lib/theme';
 
 // Cards de indicadores. Linhas fixas de 2 colunas (porcentagem + gap quebrava no Android).
 function Kpi({ label, value, hint, icon, attention, onPress }: { label: string; value: string | number; hint?: string; icon: IconName; attention?: boolean; onPress?: () => void }) {
@@ -36,7 +36,7 @@ function Kpi({ label, value, hint, icon, attention, onPress }: { label: string; 
 // Valores longos (ex.: R$ 1.250,00) diminuem para caber em telas estreitas.
 function valueSize(value: string | number) {
   const len = String(value).length;
-  return len > 10 ? { fontSize: 17 } : len > 7 ? { fontSize: 19 } : undefined;
+  return len > 10 ? { fontSize: fs(17) } : len > 7 ? { fontSize: fs(19) } : undefined;
 }
 
 function KpiRow({ children }: { children: ReactNode }) {
@@ -45,9 +45,14 @@ function KpiRow({ children }: { children: ReactNode }) {
 
 export default function Dashboard() {
   const { scoped, settings } = useDb();
+  const team = settings.teamMode === 'team';
   const now = useNow();
   const today = todayKey();
   const s = useMemo(() => dashboardSummary(scoped.appointments, scoped.clients, scoped.services, today, now), [scoped, today, now]);
+  const monthIncome = useMemo(() => {
+    const f = financeSummary(scoped.appointments, scoped.expenses, periodFor('month', today), today);
+    return f.income + f.signalIncome;
+  }, [scoped.appointments, scoped.expenses, today]);
   const firstName = settings.ownerName.split(' ')[0] ?? '';
   const when = (iso: string) => `${mediumDate(dateKeyOf(iso))}, ${time(iso)}`;
 
@@ -82,7 +87,9 @@ export default function Dashboard() {
     { label: 'Novo agendamento', icon: 'calendar', onPress: () => router.push('/agendamento/novo') },
     { label: 'Nova cliente', icon: 'user-plus', onPress: () => router.push('/cliente/novo') },
     { label: 'Novo serviço', icon: 'scissors', onPress: () => router.push({ pathname: '/servico/[id]', params: { id: 'novo' } }) },
-    { label: 'Bloquear horário', icon: 'slash', note: 'Em breve' },
+    { label: 'Bloquear horário', icon: 'slash', onPress: () => router.push('/bloqueios/novo') },
+    { label: 'Financeiro', icon: 'dollar-sign', onPress: () => router.push('/financeiro') },
+    { label: 'Relatórios', icon: 'bar-chart-2', onPress: () => router.push('/relatorios') },
   ];
 
   return (
@@ -112,7 +119,8 @@ export default function Dashboard() {
           />
         </KpiRow>
         <KpiRow>
-          <Kpi label="Pagamentos pendentes" icon="dollar-sign" value={s.pendingSignals.length} attention={s.pendingSignals.length > 0} hint={`Sinais em aberto: ${money(s.pendingSignalsInCents)}`} />
+          <Kpi label="Pagamentos pendentes" icon="alert-circle" value={s.pendingSignals.length} attention={s.pendingSignals.length > 0} hint={`Sinais em aberto: ${money(s.pendingSignalsInCents)}`} />
+          <Kpi label="Recebido este mês" icon="dollar-sign" value={money(monthIncome)} hint="Abrir financeiro" onPress={() => router.push('/financeiro')} />
         </KpiRow>
       </View>
 
@@ -123,7 +131,7 @@ export default function Dashboard() {
         ) : (
           s.today.map((a, i) => (
             <View key={a.id} style={i > 0 ? { borderTopWidth: 1, borderTopColor: colors.line } : undefined}>
-              <AppointmentRow a={a} showProfessional />
+              <AppointmentRow a={a} showProfessional={team} />
             </View>
           ))
         )}
@@ -152,7 +160,7 @@ export default function Dashboard() {
       <Card>
         <CardHeader title="Atalhos" />
         <View style={{ gap: 10 }}>
-          {[shortcuts.slice(0, 2), shortcuts.slice(2, 4)].map((row, ri) => (
+          {[shortcuts.slice(0, 2), shortcuts.slice(2, 4), shortcuts.slice(4, 6)].map((row, ri) => (
             <KpiRow key={ri}>
               {row.map((sc) => (
                 <Pressable

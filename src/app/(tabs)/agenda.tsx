@@ -4,49 +4,68 @@ import { Pressable, View } from 'react-native';
 
 import { DateStrip } from '@/components/DateStrip';
 import { AppointmentRow, TabScreen } from '@/components/shared';
-import { Button, ChipGroup, EmptyState, Fab, Icon, IconButton, PageHeader, Text } from '@/components/ui';
+import { Button, ChipGroup, ConfirmDialog, EmptyState, Fab, Icon, IconButton, PageHeader, Text } from '@/components/ui';
 import { useDb } from '@/data/store';
 import { addDays, capitalize, dateKeyOf, hhmm, longDate, minutesOfDay, todayKey } from '@/lib/format';
-import { agendaStatusFilters, freeGaps, isWorkingDay, matchesAgendaFilter, type AgendaStatusFilter } from '@/lib/rules';
-import { alpha, colors, fonts } from '@/lib/theme';
-import type { Appointment } from '@/lib/types';
+import { agendaStatusFilters, blockRangeOnDay, blocksOnDay, freeGaps, isWorkingDay, matchesAgendaFilter, type AgendaStatusFilter } from '@/lib/rules';
+import { alpha, colors, fonts, fs } from '@/lib/theme';
+import type { Appointment, TimeBlock } from '@/lib/types';
 
-type Item = { kind: 'apt'; a: Appointment; at: number } | { kind: 'free'; start: number; end: number; at: number };
+type Item = { kind: 'apt'; a: Appointment; at: number } | { kind: 'free'; start: number; end: number; at: number } | { kind: 'block'; b: TimeBlock; start: number; end: number; at: number };
 
 export default function AgendaScreen() {
-  const { scoped } = useDb();
+  const { scoped, bookableProfessionals, settings, removeBlock } = useDb();
+  const solo = settings.teamMode === 'solo';
   const today = todayKey();
   const [day, setDay] = useState(today);
-  const activeProfs = scoped.professionals.filter((p) => p.active);
-  const [prof, setProf] = useState<string>(activeProfs[0]?.id ?? 'all');
+  const [pickedProf, setProf] = useState<string>(bookableProfessionals[0]?.id ?? 'all');
+  // No modo individual (ou se a profissional escolhida saiu da equipe), mostra quem atende.
+  const prof = solo || (pickedProf !== 'all' && !bookableProfessionals.some((p) => p.id === pickedProf)) ? (bookableProfessionals[0]?.id ?? 'all') : pickedProf;
   const [status, setStatus] = useState<AgendaStatusFilter>('all');
+  const [removing, setRemoving] = useState<TimeBlock | null>(null);
 
-  const dayApts = useMemo(() => scoped.appointments.filter((a) => dateKeyOf(a.startAt) === day), [scoped.appointments, day]);
+  const dayApts = useMemo(
+    () => scoped.appointments.filter((a) => dateKeyOf(a.startAt) === day && (!solo || a.professionalId === prof)),
+    [scoped.appointments, day, solo, prof],
+  );
+  const dayBlocks = useMemo(() => blocksOnDay(scoped.blocks, day), [scoped.blocks, day]);
   const closed = !isWorkingDay(day);
 
   const items: Item[] = useMemo(() => {
     const list: Item[] = dayApts
       .filter((a) => (prof === 'all' || a.professionalId === prof) && matchesAgendaFilter(a.status, status))
       .map((a) => ({ kind: 'apt', a, at: minutesOfDay(a.startAt) }));
+    if (status === 'all') {
+      for (const b of dayBlocks) {
+        if (prof !== 'all' && b.professionalId !== null && b.professionalId !== prof) continue;
+        const r = blockRangeOnDay(b, day);
+        list.push({ kind: 'block', b, start: r.start, end: r.end, at: r.start });
+      }
+    }
     if (prof !== 'all' && !closed && status === 'all') {
       const nowMin = day === today ? new Date().getHours() * 60 + new Date().getMinutes() : -1;
       const pastDay = day < today;
       if (!pastDay) {
-        for (const g of freeGaps(dayApts, prof)) {
+        for (const g of freeGaps(dayApts, prof, dayBlocks, day)) {
           const start = Math.max(g.start, nowMin > 0 ? Math.ceil(nowMin / 15) * 15 : g.start);
           if (g.end - start >= 30) list.push({ kind: 'free', start, end: g.end, at: start });
         }
       }
     }
     return list.sort((x, y) => x.at - y.at || (x.kind === 'free' ? 1 : -1));
-  }, [dayApts, prof, status, closed, day, today]);
+  }, [dayApts, dayBlocks, prof, status, closed, day, today]);
+  const profName = (id: string | null) => (id ? (scoped.professionals.find((p) => p.id === id)?.name ?? 'Profissional') : 'Todo o studio');
 
   const newBooking = (time?: string) =>
     router.push({ pathname: '/agendamento/novo', params: { data: day, ...(time ? { hora: time } : {}), ...(prof !== 'all' ? { profissional: prof } : {}) } });
 
   return (
     <TabScreen overlay={<Fab label="Novo agendamento" onPress={() => newBooking()} />}>
-      <PageHeader title="Agenda" description="Horários do dia em ordem, com os intervalos livres da profissional escolhida." />
+      <PageHeader
+        title="Agenda"
+        description={solo ? 'Horários do dia em ordem, com os intervalos livres.' : 'Horários do dia em ordem, com os intervalos livres da profissional escolhida.'}
+        right={<Button label="Bloquear" icon="slash" size="sm" variant="secondary" onPress={() => router.push({ pathname: '/bloqueios/novo', params: { data: day, ...(prof !== 'all' && !solo ? { profissional: prof } : {}) } })} />}
+      />
 
       <View style={{ gap: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -60,7 +79,9 @@ export default function AgendaScreen() {
             <Button label="Voltar para hoje" variant="link" size="sm" onPress={() => setDay(today)} />
           </View>
         ) : null}
-        <ChipGroup options={[...activeProfs.map((p) => ({ value: p.id, label: p.name })), { value: 'all', label: 'Todas' }]} value={prof} onChange={setProf} />
+        {!solo && bookableProfessionals.length > 0 ? (
+          <ChipGroup options={[...bookableProfessionals.map((p) => ({ value: p.id, label: p.name })), { value: 'all', label: 'Todas' }]} value={prof} onChange={setProf} />
+        ) : null}
         <ChipGroup options={agendaStatusFilters} value={status} onChange={setStatus} />
       </View>
 
@@ -69,7 +90,7 @@ export default function AgendaScreen() {
           <Icon name="moon" color={colors.goldInk} />
           <Text variant="small" style={{ flex: 1, color: colors.ink }}>O studio não atende neste dia da semana. Horários livres não são exibidos.</Text>
         </View>
-      ) : prof === 'all' ? (
+      ) : prof === 'all' && !solo ? (
         <Text variant="small">Escolha uma profissional para ver os horários livres.</Text>
       ) : null}
 
@@ -83,17 +104,35 @@ export default function AgendaScreen() {
       ) : (
         <View style={{ backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14 }}>
           {items.map((it, i) => (
-            <View key={it.kind === 'apt' ? it.a.id : `free-${it.start}`} style={i > 0 ? { borderTopWidth: 1, borderTopColor: colors.line } : undefined}>
+            <View key={it.kind === 'apt' ? it.a.id : it.kind === 'block' ? it.b.id : `free-${it.start}`} style={i > 0 ? { borderTopWidth: 1, borderTopColor: colors.line } : undefined}>
               {it.kind === 'apt' ? (
-                <AppointmentRow a={it.a} showProfessional={prof === 'all'} />
+                <AppointmentRow a={it.a} showProfessional={prof === 'all' && !solo} />
+              ) : it.kind === 'block' ? (
+                <Pressable
+                  onPress={() => setRemoving(it.b)}
+                  accessibilityLabel={`Bloqueado das ${hhmm(it.start)} às ${hhmm(it.end)}: ${it.b.reason}. Toque para liberar.`}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, opacity: pressed ? 0.7 : 1 })}
+                >
+                  <Text style={{ width: 52, fontFamily: fonts.sansSemibold, fontSize: fs(15), color: colors.muted }}>{it.start === 0 ? 'Dia' : hhmm(it.start)}</Text>
+                  <View style={{ flex: 1, backgroundColor: alpha(colors.muted, 0.12), borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Icon name="slash" size={16} color={colors.muted} />
+                    <View style={{ flex: 1 }}>
+                      <Text variant="label" style={{ color: colors.ink }} numberOfLines={1}>{it.b.reason}</Text>
+                      <Text variant="caption" numberOfLines={1}>
+                        {it.start === 0 && it.end >= 24 * 60 ? 'Dia inteiro' : `Até ${hhmm(Math.min(it.end, 24 * 60 - 1))}`}
+                        {solo ? '' : ` · ${profName(it.b.professionalId)}`}
+                      </Text>
+                    </View>
+                  </View>
+                </Pressable>
               ) : (
                 <Pressable
                   onPress={() => newBooking(hhmm(it.start))}
                   accessibilityLabel={`Horário livre das ${hhmm(it.start)} às ${hhmm(it.end)}. Marcar.`}
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, opacity: pressed ? 0.7 : 1 })}
                 >
-                  <Text style={{ width: 52, fontFamily: fonts.sansSemibold, fontSize: 15, color: colors.sage }}>{hhmm(it.start)}</Text>
-                  <View style={{ flex: 1, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(79,110,75,0.4)', backgroundColor: 'rgba(230,238,225,0.6)', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Text style={{ width: 52, fontFamily: fonts.sansSemibold, fontSize: fs(15), color: colors.sage }}>{hhmm(it.start)}</Text>
+                  <View style={{ flex: 1, borderWidth: 1, borderStyle: 'dashed', borderColor: alpha(colors.sage, 0.4), backgroundColor: alpha(colors.sage, 0.1), borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Icon name="plus-circle" size={16} color={colors.sage} />
                     <Text variant="small" style={{ color: colors.sage, flex: 1 }}>
                       Livre até {hhmm(it.end)} · toque para marcar
@@ -105,6 +144,18 @@ export default function AgendaScreen() {
           ))}
         </View>
       )}
+
+      <ConfirmDialog
+        visible={removing !== null}
+        title="Liberar este horário?"
+        description={removing ? `O bloqueio “${removing.reason}” sai da agenda e o período volta a ficar livre para marcar.` : ''}
+        confirmLabel="Liberar horário"
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => {
+          if (removing) removeBlock(removing.id);
+          setRemoving(null);
+        }}
+      />
     </TabScreen>
   );
 }

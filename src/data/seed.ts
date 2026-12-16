@@ -2,14 +2,33 @@
 // Copiados da etapa 1 (artifact), com histórico de status adicionado.
 import { addDays, todayKey, toIso } from '@/lib/format';
 import { endAtFor } from '@/lib/rules';
-import type { Appointment, AppointmentStatus, BookingSource, Client, DbState, Service, StoreSettings } from '@/lib/types';
+import type { Appointment, AppointmentStatus, BookingSource, Client, DbState, Expense, PaymentMethod, Service, Specialty, StoreSettings } from '@/lib/types';
 
 export const TENANT_ID = 'tenant_leticia';
 export const OTHER_TENANT_ID = 'tenant_outra';
-export const DB_VERSION = 2;
+export const DB_VERSION = 4;
 
 export function defaultSettings(tenantId: string, now = new Date().toISOString()): StoreSettings {
-  return { tenantId, storeName: 'Letícia Mariana', tagline: 'Beauty', ownerName: 'Letícia Mariana', paletteId: 'dourado', updatedAt: now };
+  return {
+    tenantId,
+    storeName: 'Letícia Mariana',
+    tagline: 'Beauty',
+    ownerName: 'Letícia Mariana',
+    paletteId: 'dourado',
+    themeMode: 'light',
+    textScale: 1,
+    teamMode: 'team',
+    openingTime: '08:00',
+    closingTime: '19:00',
+    workingWeekdays: [1, 2, 3, 4, 5, 6],
+    slotStepMinutes: 15,
+    minFreeSlotMinutes: 30,
+    maintenanceFromDays: 15,
+    maintenanceToDays: 20,
+    newClientDays: 30,
+    confirmDestructive: true,
+    updatedAt: now,
+  };
 }
 
 const DAY = 86400000;
@@ -87,11 +106,22 @@ const appointments: AptSeed[] = [
   { id: 'apt_p40_1', dayOffset: -40, time: '11:00', clientId: 'cli_larissa', serviceId: 'svc_remocao', status: 'completed', source: 'in_person' },
 ];
 
+const METHODS: PaymentMethod[] = ['pix', 'credito', 'pix', 'dinheiro', 'debito'];
+
+type ExpenseSeed = Omit<Expense, 'tenantId' | 'date' | 'createdAt'> & { dayOffset: number };
+const expenses: ExpenseSeed[] = [
+  { id: 'exp_cola', dayOffset: -2, description: 'Cola para olhos sensíveis (3 frascos)', amountInCents: 21000, category: 'material' },
+  { id: 'exp_fios', dayOffset: -6, description: 'Fios 0,07 mix C e D', amountInCents: 18500, category: 'material' },
+  { id: 'exp_luz', dayOffset: -9, description: 'Conta de luz', amountInCents: 26000, category: 'contas' },
+  { id: 'exp_insta', dayOffset: -15, description: 'Impulsionamento no Instagram', amountInCents: 8000, category: 'marketing' },
+  { id: 'exp_aluguel', dayOffset: -28, description: 'Aluguel da sala', amountInCents: 120000, category: 'aluguel' },
+];
+
 export function createSeed(now = Date.now()): DbState {
   const professionals = [
-    { id: 'prof_leticia', tenantId: TENANT_ID, name: 'Letícia Mariana', active: true },
-    { id: 'prof_parceira', tenantId: TENANT_ID, name: 'Bruna Teixeira (demo)', active: true },
-    { id: 'prof_outra', tenantId: OTHER_TENANT_ID, name: 'Profissional de outra empresa', active: true },
+    { id: 'prof_leticia', tenantId: TENANT_ID, name: 'Letícia Mariana', active: true, specialties: ['lash', 'sobrancelha'] as Specialty[], color: '#b8860b' },
+    { id: 'prof_parceira', tenantId: TENANT_ID, name: 'Bruna Teixeira (demo)', active: true, specialties: ['lash'] as Specialty[], color: '#7a5c8e' },
+    { id: 'prof_outra', tenantId: OTHER_TENANT_ID, name: 'Profissional de outra empresa', active: true, specialties: ['nail'] as Specialty[], color: '#4f6e4b' },
   ];
   const svc: Service[] = [
     ...services.map((s) => ({ ...s, tenantId: TENANT_ID })),
@@ -111,7 +141,7 @@ export function createSeed(now = Date.now()): DbState {
     };
   });
   const today = todayKey();
-  const apts: Appointment[] = appointments.map((a) => {
+  const apts: Appointment[] = appointments.map((a, i) => {
     const client = cli.find((c) => c.id === a.clientId)!;
     const service = svc.find((s) => s.id === a.serviceId)!;
     const prof = professionals.find((p) => p.id === (a.professionalId ?? 'prof_leticia'))!;
@@ -136,6 +166,7 @@ export function createSeed(now = Date.now()): DbState {
       history: [{ at: created, from: null, to: a.status }],
       createdAt: created,
       updatedAt: created,
+      ...(a.status === 'completed' ? { paidInCents: service.priceInCents, paymentMethod: METHODS[i % METHODS.length], paidAt: endAtFor(startAt, service) } : {}),
     };
   });
   return {
@@ -149,6 +180,18 @@ export function createSeed(now = Date.now()): DbState {
     services: svc,
     clients: cli,
     appointments: apts,
+    blocks: [
+      {
+        id: 'blk_curso',
+        tenantId: TENANT_ID,
+        professionalId: 'prof_leticia',
+        startAt: toIso(addDays(today, 4), '13:00'),
+        endAt: toIso(addDays(today, 4), '17:00'),
+        reason: 'Curso de atualização (exemplo)',
+        createdAt: new Date(now).toISOString(),
+      },
+    ],
+    expenses: expenses.map(({ dayOffset, ...e }) => ({ ...e, tenantId: TENANT_ID, date: addDays(today, dayOffset), createdAt: new Date(now).toISOString() })),
     alerts: [
       { id: 'alert_estoque', tenantId: TENANT_ID, kind: 'stock_low', title: 'Estoque baixo: cola para olhos sensíveis', description: 'Restam 2 frascos. O mínimo configurado é 3.', isExample: true },
       { id: 'alert_lembrete', tenantId: TENANT_ID, kind: 'reminder_failed', title: 'Lembrete não entregue', description: 'A mensagem de lembrete de amanhã para Bianca Ferraz não chegou. Envie manualmente.', isExample: true },

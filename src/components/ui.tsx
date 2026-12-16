@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useDb } from '@/data/store';
 import { statusMeta } from '@/lib/rules';
-import { alpha, colors, fonts, radius, shadow, toneColors, type Tone } from '@/lib/theme';
+import { alpha, colors, fonts, fs, radius, shadow, toneColors, ui, type Tone } from '@/lib/theme';
 import type { AppointmentStatus } from '@/lib/types';
 
 export type IconName = ComponentProps<typeof Feather>['name'];
@@ -46,7 +46,16 @@ const variantStyle: Record<Variant, TextStyle> = {
 };
 
 export function Text({ variant = 'body', style, ...rest }: TextProps & { variant?: Variant }) {
-  return <RNText {...rest} style={[variantStyle[variant], style]} />;
+  const v = variantStyle[variant];
+  const scaled: TextStyle = { ...v, color: variantColor(variant), fontSize: fs(v.fontSize ?? 15), lineHeight: v.lineHeight ? fs(v.lineHeight) : undefined };
+  return <RNText {...rest} style={[scaled, style]} />;
+}
+
+// Cores lidas na hora (mudam com a paleta e o modo escuro).
+function variantColor(v: Variant): string {
+  if (v === 'small' || v === 'caption') return colors.muted;
+  if (v === 'heading' || v === 'display' || v === 'script' || v === 'value') return colors.brown;
+  return colors.ink;
 }
 
 // Marca ------------------------------------------------------------------
@@ -79,7 +88,7 @@ export function Brand({ compact }: { compact?: boolean }) {
       <Logo size={compact ? 38 : 48} />
       <View style={{ flexShrink: 1 }}>
         <RNText numberOfLines={1} style={{ fontFamily: fonts.display, fontSize: compact ? 14 : 16, letterSpacing: 2.4, color: colors.brown }}>{storeName}</RNText>
-        {tagline ? <RNText numberOfLines={1} style={{ fontFamily: fonts.sansMedium, fontSize: 10, letterSpacing: 4.5, color: colors.goldInk, marginTop: 3 }}>{tagline.toUpperCase()}</RNText> : null}
+        {tagline ? <RNText numberOfLines={1} style={{ fontFamily: fonts.sansMedium, fontSize: fs(10), letterSpacing: 4.5, color: colors.goldInk, marginTop: 3 }}>{tagline.toUpperCase()}</RNText> : null}
       </View>
     </View>
   );
@@ -158,11 +167,11 @@ export function Button({
     primary: { bg: colors.brown, fg: colors.background, border: colors.brown },
     secondary: { bg: colors.surface, fg: colors.brown, border: colors.sandStrong },
     ghost: { bg: 'transparent', fg: colors.brown, border: 'transparent' },
-    danger: { bg: colors.clay, fg: '#fff', border: colors.clay },
+    danger: { bg: colors.clay, fg: colors.isDark ? colors.background : '#fff', border: colors.clay },
     link: { bg: 'transparent', fg: colors.goldInk, border: 'transparent' },
   };
   const p = palette[variant];
-  const height = size === 'sm' ? 38 : size === 'lg' ? 52 : 46;
+  const height = Math.round((size === 'sm' ? 38 : size === 'lg' ? 52 : 46) * Math.max(1, ui.scale));
   return (
     <Pressable
       onPress={onPress}
@@ -225,7 +234,7 @@ export function Badge({ tone, label, icon }: { tone: Tone; label: string; icon?:
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 26, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: t.bg, alignSelf: 'flex-start' }}>
       <Feather name={icon ?? toneIcon[tone]} size={12} color={t.fg} />
-      <RNText style={{ color: t.fg, fontFamily: fonts.sansMedium, fontSize: 12 }} numberOfLines={1}>
+      <RNText style={{ color: t.fg, fontFamily: fonts.sansMedium, fontSize: fs(12) }} numberOfLines={1}>
         {label}
       </RNText>
     </View>
@@ -246,7 +255,7 @@ export function Banner({ tone = 'clay', title, children }: { tone?: Tone; title:
     <View style={{ flexDirection: 'row', gap: 10, padding: 14, borderRadius: 12, backgroundColor: t.bg, borderWidth: 1, borderColor: t.bg }}>
       <Feather name={icon} size={17} color={t.fg} style={{ marginTop: 1 }} />
       <View style={{ flex: 1, gap: 4 }}>
-        <RNText style={{ color: t.fg, fontFamily: fonts.sansSemibold, fontSize: 14 }}>{title}</RNText>
+        <RNText style={{ color: t.fg, fontFamily: fonts.sansSemibold, fontSize: fs(14) }}>{title}</RNText>
         {typeof children === 'string' ? <Text variant="small" style={{ color: colors.ink }}>{children}</Text> : children}
       </View>
     </View>
@@ -359,8 +368,8 @@ export function ChipGroup<T extends string>({ options, value, onChange, wrap }: 
           opacity: o.disabled ? 0.4 : 1,
         }}
       >
-        <RNText style={{ fontFamily: fonts.sansMedium, fontSize: 13, color: active ? colors.background : colors.brown }}>{o.label}</RNText>
-        {o.count !== undefined ? <RNText style={{ fontFamily: fonts.sans, fontSize: 12, color: active ? alpha(colors.background, 0.8) : colors.muted }}>{o.count}</RNText> : null}
+        <RNText style={{ fontFamily: fonts.sansMedium, fontSize: fs(13), color: active ? colors.background : colors.brown }}>{o.label}</RNText>
+        {o.count !== undefined ? <RNText style={{ fontFamily: fonts.sans, fontSize: fs(12), color: active ? alpha(colors.background, 0.8) : colors.muted }}>{o.count}</RNText> : null}
       </Pressable>
     );
   });
@@ -391,7 +400,7 @@ export function Select({ value, options, placeholder, onChange, title, invalid, 
         accessibilityLabel={`${title}: ${selected?.label ?? placeholder}`}
         style={[styles.input, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', opacity: disabled ? 0.5 : 1 }, invalid && { borderColor: colors.clay }]}
       >
-        <RNText numberOfLines={1} style={{ flex: 1, fontFamily: fonts.sans, fontSize: 15, color: selected ? colors.ink : alpha(colors.muted, 0.8) }}>
+        <RNText numberOfLines={1} style={{ flex: 1, fontFamily: fonts.sans, fontSize: fs(15), color: selected ? colors.ink : alpha(colors.muted, 0.8) }}>
           {selected?.label ?? placeholder}
         </RNText>
         <Feather name="chevron-down" size={18} color={colors.muted} />
@@ -426,7 +435,7 @@ export function Sheet({ visible, onClose, title, children, footer }: { visible: 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: alpha(colors.brownDeep, 0.35) }]} onPress={onClose} accessibilityLabel="Fechar" />
+        <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: (colors.isDark ? 'rgba(0,0,0,0.6)' : alpha(colors.brownDeep, 0.35)) }]} onPress={onClose} accessibilityLabel="Fechar" />
         <View style={{ maxHeight: '85%', backgroundColor: colors.background, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: Math.max(insets.bottom, 12), width: '100%', maxWidth: 720, alignSelf: 'center' }}>
           <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.sandStrong, marginTop: 10 }} />
           <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8 }}>
@@ -448,7 +457,7 @@ export function Sheet({ visible, onClose, title, children, footer }: { visible: 
 export function ConfirmDialog({ visible, title, description, confirmLabel, onConfirm, onCancel, danger }: { visible: boolean; title: string; description: string; confirmLabel: string; onConfirm: () => void; onCancel: () => void; danger?: boolean }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: alpha(colors.brownDeep, 0.35) }}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: (colors.isDark ? 'rgba(0,0,0,0.6)' : alpha(colors.brownDeep, 0.35)) }}>
         <View style={{ width: '100%', maxWidth: 420, backgroundColor: colors.background, borderRadius: 18, padding: 22, gap: 10 }}>
           <Text variant="heading">{title}</Text>
           <Text variant="small">{description}</Text>
@@ -468,7 +477,7 @@ export function InfoRow({ label, value }: { label: string; value?: ReactNode }) 
       <Text variant="small" style={{ width: 130 }}>
         {label}
       </Text>
-      <View style={{ flex: 1 }}>{typeof value === 'string' || value === undefined || value === '' ? <Text variant="body" style={{ fontSize: 14 }}>{value || '—'}</Text> : value}</View>
+      <View style={{ flex: 1 }}>{typeof value === 'string' || value === undefined || value === '' ? <Text variant="body" style={{ fontSize: fs(14) }}>{value || '—'}</Text> : value}</View>
     </View>
   );
 }
@@ -479,6 +488,6 @@ const styles = {
     return { backgroundColor: colors.surface, borderRadius: radius.card, borderWidth: 1, borderColor: colors.line, padding: 16, ...shadow };
   },
   get input(): TextStyle {
-    return { minHeight: 46, borderRadius: radius.field, borderWidth: 1, borderColor: colors.sandStrong, backgroundColor: colors.surface, paddingHorizontal: 14, fontFamily: fonts.sans, fontSize: 15, color: colors.ink };
+    return { minHeight: Math.round(46 * Math.max(1, ui.scale)), borderRadius: radius.field, borderWidth: 1, borderColor: colors.sandStrong, backgroundColor: colors.surface, paddingHorizontal: 14, fontFamily: fonts.sans, fontSize: fs(15), color: colors.ink };
   },
 };

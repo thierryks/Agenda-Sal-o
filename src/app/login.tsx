@@ -5,10 +5,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Banner, Brand, Button, Field, Icon, Input, Logo, Text } from '@/components/ui';
 import { DEMO_LOGIN, useDb, ValidationError } from '@/data/store';
 import { formatPhone, maskPhone, normalizePhone } from '@/lib/format';
-import { alpha, colors } from '@/lib/theme';
+import { alpha, colors, fs } from '@/lib/theme';
 
 export default function LoginScreen() {
-  const { signIn } = useDb();
+  const { signIn, resetPassword } = useDb();
+  const [recoverPhone, setRecoverPhone] = useState('');
+  const [recover, setRecover] = useState<{ ok?: string; error?: string } | null>(null);
   const insets = useSafeAreaInsets();
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -49,7 +51,7 @@ export default function LoginScreen() {
           </View>
 
           <View>
-            <Text variant="display" style={{ fontSize: 22 }}>Acesse sua conta</Text>
+            <Text variant="display" style={{ fontSize: fs(22) }}>Acesse sua conta</Text>
             <Text variant="small" style={{ marginTop: 4 }}>Entre com o telefone e a senha cadastrados.</Text>
           </View>
 
@@ -72,8 +74,30 @@ export default function LoginScreen() {
             <Button label="Esqueci minha senha" variant="link" size="sm" onPress={() => setForgot((f) => !f)} />
           </View>
           {forgot ? (
-            <View style={{ backgroundColor: alpha(colors.sand, 0.7), borderRadius: 12, padding: 12 }}>
-              <Text variant="small" style={{ color: colors.ink }}>A recuperação de acesso por código chega numa próxima etapa. Por enquanto, fale com o suporte do sistema.</Text>
+            <View style={{ backgroundColor: alpha(colors.sand, 0.7), borderRadius: 12, padding: 14, gap: 10 }}>
+              <Text variant="label">Recuperar acesso</Text>
+              <Text variant="small" style={{ color: colors.ink }}>
+                Informe o telefone da conta. Nesta versão a senha fica guardada no aparelho: confirmando o telefone, ela volta para a senha inicial da demonstração. Com o banco on-line, chegará um código por SMS ou WhatsApp.
+              </Text>
+              <Input value={recoverPhone} onChangeText={(t) => setRecoverPhone(maskPhone(t))} keyboardType="phone-pad" placeholder="(21) 99999-0000" />
+              {recover?.error ? <Text variant="small" style={{ color: colors.clay }}>{recover.error}</Text> : null}
+              {recover?.ok ? <Text variant="small" style={{ color: colors.sage }}>{recover.ok}</Text> : null}
+              <Button
+                label="Redefinir senha"
+                variant="secondary"
+                onPress={async () => {
+                  const n = normalizePhone(recoverPhone);
+                  if (!n) return setRecover({ error: 'Telefone inválido. Use DDD + número.' });
+                  try {
+                    await resetPassword(n);
+                    setPhone(formatPhone(n));
+                    setPassword('');
+                    setRecover({ ok: 'Pronto! A senha voltou para a senha inicial da demonstração. Use “Preencher acesso demo” abaixo e troque a senha em Configurações > Conta e segurança.' });
+                  } catch (err) {
+                    setRecover({ error: err instanceof ValidationError ? err.message : 'Não foi possível redefinir agora.' });
+                  }
+                }}
+              />
             </View>
           ) : null}
 
@@ -82,7 +106,7 @@ export default function LoginScreen() {
           <View style={{ borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 16, gap: 6 }}>
             <Text variant="caption">Ambiente de demonstração: todas as clientes e horários exibidos são fictícios.</Text>
             <Text variant="caption">
-              Acesso demo: {formatPhone(DEMO_LOGIN.phone)} · senha {DEMO_LOGIN.password}
+              Acesso demo: {formatPhone(DEMO_LOGIN.phone)} · senha inicial {DEMO_LOGIN.password}
             </Text>
             <Button
               label="Preencher acesso demo"

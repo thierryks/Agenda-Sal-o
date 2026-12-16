@@ -5,13 +5,14 @@ import { Pressable, View } from 'react-native';
 import { TabScreen } from '@/components/shared';
 import { Button, Card, ConfirmDialog, Icon, Logo, PageHeader, Text, type IconName } from '@/components/ui';
 import { useDb } from '@/data/store';
-import { alpha, colors } from '@/lib/theme';
+import { alpha, colors, fs } from '@/lib/theme';
 
-const soon: { label: string; icon: IconName; description: string }[] = [
-  { label: 'Financeiro', icon: 'dollar-sign', description: 'Entradas, sinais recebidos e formas de pagamento.' },
-  { label: 'Relatórios', icon: 'bar-chart-2', description: 'Atendimentos por período, serviços mais pedidos e faltas.' },
-  { label: 'Horário e equipe', icon: 'clock', description: 'Horário do studio, profissionais e política de manutenção.' },
-  { label: 'Bloquear horário', icon: 'slash', description: 'Fechar um período da agenda (folga, curso, imprevisto).' },
+const tools: { label: string; icon: IconName; description: string; href: '/financeiro' | '/relatorios' | '/bloqueios' | '/configuracoes/equipe' | '/configuracoes/agenda' }[] = [
+  { label: 'Financeiro', icon: 'dollar-sign', description: 'Entradas, despesas, sinais e formas de pagamento.', href: '/financeiro' },
+  { label: 'Relatórios', icon: 'bar-chart-2', description: 'Atendimentos por período, serviços mais feitos, faltas e cancelamentos.', href: '/relatorios' },
+  { label: 'Bloquear horário', icon: 'slash', description: 'Folga, almoço, curso ou imprevisto.', href: '/bloqueios' },
+  { label: 'Equipe', icon: 'users', description: 'Profissionais, especialidades e modo individual.', href: '/configuracoes/equipe' },
+  { label: 'Horário do studio', icon: 'clock', description: 'Abertura, fechamento, dias e regras da agenda.', href: '/configuracoes/agenda' },
 ];
 
 export default function MoreScreen() {
@@ -30,21 +31,23 @@ export default function MoreScreen() {
           <Icon name="chevron-right" />
         </Card>
       </Pressable>
-      <Button label="Configurações: perfil, loja, cores e logo" icon="settings" variant="secondary" onPress={() => router.push('/configuracoes')} />
+      <Button label="Configurações" icon="settings" variant="secondary" onPress={() => router.push('/configuracoes')} />
 
       <View style={{ gap: 10 }}>
-        <Text variant="heading">Em breve</Text>
-        {soon.map((s) => (
-          <Card key={s.label} style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start', padding: 14, shadowOpacity: 0, elevation: 0 }}>
-            <Icon name={s.icon} color={colors.muted} />
-            <View style={{ flex: 1 }}>
-              <Text variant="label" style={{ color: colors.muted }}>{s.label}</Text>
-              <Text variant="caption">{s.description}</Text>
-            </View>
-            <View style={{ borderWidth: 1, borderColor: colors.sandStrong, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
-              <Text variant="caption">Em breve</Text>
-            </View>
-          </Card>
+        <Text variant="heading">Gestão</Text>
+        {tools.map((t) => (
+          <Pressable key={t.label} onPress={() => router.push(t.href)} accessibilityRole="button" accessibilityLabel={t.label} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+            <Card style={{ flexDirection: 'row', gap: 12, alignItems: 'center', padding: 14 }}>
+              <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.sand, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name={t.icon} color={colors.goldInk} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text variant="label">{t.label}</Text>
+                <Text variant="caption">{t.description}</Text>
+              </View>
+              <Icon name="chevron-right" />
+            </Card>
+          </Pressable>
         ))}
       </View>
 
@@ -55,7 +58,7 @@ export default function MoreScreen() {
         <Button label="Sair" icon="log-out" variant="ghost" onPress={signOut} />
       </View>
 
-      <Text variant="script" style={{ fontSize: 24, textAlign: 'center', marginTop: 8, color: alpha(colors.brown, 0.75) }}>Voltado para a beleza na naturalidade.</Text>
+      <Text variant="script" style={{ fontSize: fs(24), textAlign: 'center', marginTop: 8, color: alpha(colors.brown, 0.75) }}>Voltado para a beleza na naturalidade.</Text>
 
       <ConfirmDialog
         visible={confirmReset}

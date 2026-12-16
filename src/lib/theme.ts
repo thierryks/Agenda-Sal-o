@@ -18,7 +18,7 @@ export interface Palette {
   muted: string;
 }
 
-const status = {
+const lightStatus = {
   sage: '#4f6e4b',
   sageSoft: '#e6eee1',
   amber: '#85560a',
@@ -56,7 +56,28 @@ export const palettes = {
 
 export type PaletteId = keyof typeof palettes;
 
-export const colors: Palette & typeof status = { ...palettes.dourado.palette, ...status };
+const darkStatus: typeof lightStatus = {
+  sage: '#9cc596',
+  sageSoft: '#26331f',
+  amber: '#e2b665',
+  amberSoft: '#3a2c12',
+  clay: '#ea9a8f',
+  claySoft: '#3d211d',
+  mauve: '#d3aacb',
+  mauveSoft: '#35243a',
+  slate: '#b2c1ca',
+  slateSoft: '#26303a',
+};
+
+export const colors: Palette & typeof lightStatus & { isDark: boolean } = { ...palettes.dourado.palette, ...lightStatus, isDark: false };
+
+/** Tamanho do texto: 1 = normal. Ver fs(). */
+export const ui = { scale: 1 };
+
+/** Tamanho de fonte ajustado à preferência de tamanho do texto. */
+export function fs(size: number): number {
+  return Math.round(size * ui.scale * 10) / 10;
+}
 
 const HEX = /^#([0-9a-f]{6})$/i;
 
@@ -73,14 +94,58 @@ function shade(hex: string, amount: number): string {
   return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
 }
 
-/** Aplica uma paleta pronta; `customPrimary` (#rrggbb) troca só a cor principal. */
-export function applyPalette(id: PaletteId, customPrimary?: string) {
-  const base = (palettes[id] ?? palettes.dourado).palette;
-  Object.assign(colors, base);
-  if (customPrimary && isHexColor(customPrimary)) {
-    colors.brown = customPrimary.toLowerCase();
-    colors.brownDeep = shade(customPrimary, -0.25);
+function mix(a: string, b: string, t: number): string {
+  const pa = parseInt(a.slice(1), 16);
+  const pb = parseInt(b.slice(1), 16);
+  const ch = (shift: number) => Math.round(((pa >> shift) & 255) * (1 - t) + ((pb >> shift) & 255) * t);
+  return `#${((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1)}`;
+}
+
+export interface ThemeOptions {
+  paletteId: string;
+  customPrimary?: string;
+  customAccent?: string;
+  customText?: string;
+  dark: boolean;
+  textScale: number;
+}
+
+/** Monta as cores do app a partir das preferências (paleta, cores próprias, modo escuro). */
+export function applyTheme(o: ThemeOptions) {
+  const base = (palettes[o.paletteId as PaletteId] ?? palettes.dourado).palette;
+  const primary = o.customPrimary && isHexColor(o.customPrimary) ? o.customPrimary.toLowerCase() : base.brown;
+  const accent = o.customAccent && isHexColor(o.customAccent) ? o.customAccent.toLowerCase() : base.gold;
+  ui.scale = Math.min(1.25, Math.max(0.85, o.textScale || 1));
+  if (!o.dark) {
+    const ink = o.customText && isHexColor(o.customText) ? o.customText.toLowerCase() : base.ink;
+    Object.assign(colors, base, lightStatus, {
+      isDark: false,
+      brown: primary,
+      brownDeep: shade(primary, -0.25),
+      gold: accent,
+      goldInk: o.customAccent && isHexColor(o.customAccent) ? shade(accent, -0.45) : base.goldInk,
+      ink,
+      muted: o.customText && isHexColor(o.customText) ? mix(ink, base.background, 0.4) : base.muted,
+    });
+    return;
   }
+  // Modo escuro: fundo quase preto puxado para a cor da paleta; a cor principal fica clara.
+  const bg = mix('#121010', base.brownDeep, 0.12);
+  const ink = o.customText && isHexColor(o.customText) ? o.customText.toLowerCase() : '#f1ece6';
+  Object.assign(colors, darkStatus, {
+    isDark: true,
+    background: bg,
+    surface: mix(bg, '#ffffff', 0.06),
+    sand: mix(bg, accent, 0.16),
+    sandStrong: mix(bg, '#ffffff', 0.18),
+    line: mix(bg, '#ffffff', 0.12),
+    gold: accent,
+    goldInk: mix(accent, '#ffffff', 0.25),
+    brown: mix(primary, '#ffffff', 0.62),
+    brownDeep: mix(primary, '#ffffff', 0.45),
+    ink,
+    muted: mix(ink, bg, 0.38),
+  });
 }
 
 /** Cor com transparência a partir de #rrggbb. */
@@ -127,3 +192,6 @@ export const shadow = {
   shadowOffset: { width: 0, height: 4 },
   elevation: 1,
 } as const;
+
+/** Cores para identificar profissionais na agenda. */
+export const professionalColors = ['#b8860b', '#7a5c8e', '#4f6e4b', '#a0524d', '#3f6c8a', '#8a6d3b', '#c2577a', '#2f7f7a'];

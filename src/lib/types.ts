@@ -28,12 +28,21 @@ export interface Tenant {
   active: boolean;
 }
 
+export type Specialty = 'lash' | 'sobrancelha' | 'nail' | 'cabelo' | 'maquiagem' | 'estetica' | 'depilacao' | 'massagem' | 'recepcao';
+
 export interface Professional {
   id: string;
   tenantId: string;
   name: string;
   active: boolean;
+  /** O que a pessoa faz (pode ter mais de uma). */
+  specialties: Specialty[];
+  /** Cor que identifica a profissional na agenda (#rrggbb). */
+  color: string;
 }
+
+export type ThemeMode = 'light' | 'dark' | 'system';
+export type TeamMode = 'solo' | 'team';
 
 export interface Service {
   id: string;
@@ -89,8 +98,38 @@ export interface Appointment {
   notes?: string;
   source: BookingSource;
   history: StatusChange[];
+  /** Quanto foi recebido no total (inclui o sinal). Registrado ao concluir. */
+  paidInCents?: number;
+  paymentMethod?: PaymentMethod;
+  paidAt?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export type PaymentMethod = 'pix' | 'dinheiro' | 'debito' | 'credito' | 'outro';
+
+/** Período fechado na agenda (folga, curso, almoço). professionalId vazio = todas. */
+export interface TimeBlock {
+  id: string;
+  tenantId: string;
+  professionalId: string | null;
+  startAt: string;
+  endAt: string;
+  reason: string;
+  createdAt: string;
+}
+
+export type ExpenseCategory = 'material' | 'aluguel' | 'contas' | 'marketing' | 'equipamento' | 'comissao' | 'outro';
+
+export interface Expense {
+  id: string;
+  tenantId: string;
+  /** Dia da despesa (aaaa-mm-dd). */
+  date: string;
+  description: string;
+  amountInCents: number;
+  category: ExpenseCategory;
+  createdAt: string;
 }
 
 export interface Alert {
@@ -116,6 +155,29 @@ export interface StoreSettings {
   customPrimary?: string;
   /** Logo em data URI (base64). No Supabase vira um arquivo no Storage. */
   logoUri?: string;
+  /** Cor de destaque personalizada (#rrggbb), opcional. */
+  customAccent?: string;
+  /** Cor das letras personalizada (#rrggbb), opcional. */
+  customText?: string;
+  themeMode: ThemeMode;
+  /** Tamanho do texto e dos botões: 0.9 (menor) a 1.2 (maior). */
+  textScale: number;
+  /** Uma pessoa só (esconde a escolha de profissional) ou equipe. */
+  teamMode: TeamMode;
+  /** No modo individual, quem atende. */
+  mainProfessionalId?: string;
+  /** Agenda */
+  openingTime: string;
+  closingTime: string;
+  /** 0 = domingo. */
+  workingWeekdays: number[];
+  slotStepMinutes: number;
+  minFreeSlotMinutes: number;
+  maintenanceFromDays: number;
+  maintenanceToDays: number;
+  newClientDays: number;
+  /** Pede confirmação antes de cancelar, marcar falta ou remarcar. */
+  confirmDestructive: boolean;
   updatedAt: string;
 }
 
@@ -127,5 +189,7 @@ export interface DbState {
   services: Service[];
   clients: Client[];
   appointments: Appointment[];
+  blocks: TimeBlock[];
+  expenses: Expense[];
   alerts: Alert[];
 }

@@ -1,7 +1,24 @@
 // Conversão entre os tipos do app (camelCase) e as tabelas do Supabase (snake_case).
-// Ver supabase/migrations/20261216220000_init.sql. Usado quando a camada de dados
+// Ver supabase/migrations/ (20261216220000_init.sql e 20261217000000_equipe_financeiro_bloqueios.sql). Usado quando a camada de dados
 // (src/data/store.tsx) passar a ler e gravar no Supabase.
-import type { Appointment, AppointmentStatus, BookingSource, Client, ClientSource, Professional, Service, ServiceCategory, StoreSettings } from '@/lib/types';
+import type {
+  Appointment,
+  AppointmentStatus,
+  BookingSource,
+  Client,
+  ClientSource,
+  Expense,
+  ExpenseCategory,
+  PaymentMethod,
+  Professional,
+  Service,
+  ServiceCategory,
+  Specialty,
+  StoreSettings,
+  TeamMode,
+  ThemeMode,
+  TimeBlock,
+} from '@/lib/types';
 
 export interface ServiceRow {
   id: string;
@@ -20,6 +37,28 @@ export interface ProfessionalRow {
   tenant_id: string;
   name: string;
   active: boolean;
+  specialties: Specialty[];
+  color: string;
+}
+
+export interface TimeBlockRow {
+  id: string;
+  tenant_id: string;
+  professional_id: string | null;
+  start_at: string;
+  end_at: string;
+  reason: string;
+  created_at: string;
+}
+
+export interface ExpenseRow {
+  id: string;
+  tenant_id: string;
+  spent_on: string;
+  description: string;
+  amount_cents: number;
+  category: ExpenseCategory;
+  created_at: string;
 }
 
 export interface ClientRow {
@@ -54,6 +93,9 @@ export interface AppointmentRow {
   signal_cents: number;
   notes: string | null;
   source: BookingSource;
+  paid_cents: number | null;
+  payment_method: PaymentMethod | null;
+  paid_at: string | null;
   created_at: string;
   updated_at: string;
   /** Joins: clients(full_name), professionals(name), appointment_status_history(...) */
@@ -69,6 +111,22 @@ export interface TenantSettingsRow {
   palette_id: string;
   custom_primary: string | null;
   logo_path: string | null;
+  custom_accent: string | null;
+  custom_text: string | null;
+  theme_mode: ThemeMode;
+  text_scale: number;
+  team_mode: TeamMode;
+  main_professional_id: string | null;
+  /** time do Postgres vem como "08:00:00". */
+  opening_time: string;
+  closing_time: string;
+  working_weekdays: number[];
+  slot_step_minutes: number;
+  min_free_slot_minutes: number;
+  maintenance_from_days: number;
+  maintenance_to_days: number;
+  new_client_days: number;
+  confirm_destructive: boolean;
   updated_at: string;
 }
 
@@ -99,7 +157,53 @@ export const serviceToRow = (s: Omit<Service, 'id'> & { id?: string }): Partial<
   active: s.active,
 });
 
-export const professionalFromRow = (r: ProfessionalRow): Professional => ({ id: r.id, tenantId: r.tenant_id, name: r.name, active: r.active });
+export const professionalFromRow = (r: ProfessionalRow): Professional => ({ id: r.id, tenantId: r.tenant_id, name: r.name, active: r.active, specialties: r.specialties, color: r.color });
+
+export const professionalToRow = (p: Omit<Professional, 'id'> & { id?: string }): Partial<ProfessionalRow> => ({
+  ...(p.id ? { id: p.id } : {}),
+  tenant_id: p.tenantId,
+  name: p.name,
+  active: p.active,
+  specialties: p.specialties,
+  color: p.color,
+});
+
+export const blockFromRow = (r: TimeBlockRow): TimeBlock => ({
+  id: r.id,
+  tenantId: r.tenant_id,
+  professionalId: r.professional_id,
+  startAt: r.start_at,
+  endAt: r.end_at,
+  reason: r.reason,
+  createdAt: r.created_at,
+});
+
+export const blockToRow = (b: Omit<TimeBlock, 'id' | 'createdAt'>): Partial<TimeBlockRow> => ({
+  tenant_id: b.tenantId,
+  professional_id: b.professionalId,
+  start_at: b.startAt,
+  end_at: b.endAt,
+  reason: b.reason,
+});
+
+export const expenseFromRow = (r: ExpenseRow): Expense => ({
+  id: r.id,
+  tenantId: r.tenant_id,
+  date: r.spent_on,
+  description: r.description,
+  amountInCents: r.amount_cents,
+  category: r.category,
+  createdAt: r.created_at,
+});
+
+export const expenseToRow = (e: Omit<Expense, 'id' | 'createdAt'> & { id?: string }): Partial<ExpenseRow> => ({
+  ...(e.id ? { id: e.id } : {}),
+  tenant_id: e.tenantId,
+  spent_on: e.date,
+  description: e.description,
+  amount_cents: e.amountInCents,
+  category: e.category,
+});
 
 export const clientFromRow = (r: ClientRow): Client => ({
   id: r.id,
@@ -149,6 +253,9 @@ export const appointmentFromRow = (r: AppointmentRow): Appointment => ({
   signalInCents: r.signal_cents,
   notes: orUndef(r.notes),
   source: r.source,
+  paidInCents: orUndef(r.paid_cents),
+  paymentMethod: orUndef(r.payment_method),
+  paidAt: orUndef(r.paid_at),
   history: (r.appointment_status_history ?? []).map((h) => ({ at: h.changed_at, from: h.from_status, to: h.to_status })),
   createdAt: r.created_at,
   updatedAt: r.updated_at,
@@ -169,6 +276,9 @@ export const appointmentToRow = (a: Omit<Appointment, 'id' | 'clientName' | 'pro
   signal_cents: a.signalInCents,
   notes: orNull(a.notes),
   source: a.source,
+  paid_cents: orNull(a.paidInCents),
+  payment_method: orNull(a.paymentMethod),
+  paid_at: orNull(a.paidAt),
 });
 
 /** `logoUrl` = URL pública do arquivo no bucket "logos"; `ownerName` vem de profiles. */
@@ -180,7 +290,46 @@ export const settingsFromRow = (r: TenantSettingsRow, ownerName: string, logoUrl
   paletteId: r.palette_id,
   customPrimary: orUndef(r.custom_primary),
   logoUri: logoUrl,
+  customAccent: orUndef(r.custom_accent),
+  customText: orUndef(r.custom_text),
+  themeMode: r.theme_mode,
+  textScale: Number(r.text_scale),
+  teamMode: r.team_mode,
+  mainProfessionalId: orUndef(r.main_professional_id),
+  openingTime: r.opening_time.slice(0, 5),
+  closingTime: r.closing_time.slice(0, 5),
+  workingWeekdays: r.working_weekdays,
+  slotStepMinutes: r.slot_step_minutes,
+  minFreeSlotMinutes: r.min_free_slot_minutes,
+  maintenanceFromDays: r.maintenance_from_days,
+  maintenanceToDays: r.maintenance_to_days,
+  newClientDays: r.new_client_days,
+  confirmDestructive: r.confirm_destructive,
   updatedAt: r.updated_at,
+});
+
+/** Logo e nome da dona são gravados à parte (Storage e profiles). */
+export const settingsToRow = (s: StoreSettings): Omit<TenantSettingsRow, 'logo_path' | 'updated_at'> => ({
+  tenant_id: s.tenantId,
+  store_name: s.storeName,
+  tagline: s.tagline,
+  palette_id: s.paletteId,
+  custom_primary: orNull(s.customPrimary),
+  custom_accent: orNull(s.customAccent),
+  custom_text: orNull(s.customText),
+  theme_mode: s.themeMode,
+  text_scale: s.textScale,
+  team_mode: s.teamMode,
+  main_professional_id: orNull(s.mainProfessionalId),
+  opening_time: s.openingTime,
+  closing_time: s.closingTime,
+  working_weekdays: s.workingWeekdays,
+  slot_step_minutes: s.slotStepMinutes,
+  min_free_slot_minutes: s.minFreeSlotMinutes,
+  maintenance_from_days: s.maintenanceFromDays,
+  maintenance_to_days: s.maintenanceToDays,
+  new_client_days: s.newClientDays,
+  confirm_destructive: s.confirmDestructive,
 });
 
 /** O Postgres rejeita horário sobreposto com este código (exclusion constraint). */

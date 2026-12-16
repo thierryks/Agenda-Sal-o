@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDb } from '@/data/store';
 import { duration, initials, mediumDate, money, dateKeyOf, time } from '@/lib/format';
 import { occupiesSchedule, signalState } from '@/lib/rules';
-import { colors, fonts } from '@/lib/theme';
+import { colors, fonts, fs } from '@/lib/theme';
 import type { Appointment } from '@/lib/types';
 import { Brand, Icon, Screen, StatusBadge, Text } from './ui';
 
@@ -23,7 +23,7 @@ export function TabScreen({ children, overlay }: { children: ReactNode; overlay?
           </Pressable>
           <Pressable onPress={() => router.navigate('/mais')} accessibilityLabel="Conta e configurações">
             <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.brown, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ fontFamily: fonts.display, color: colors.background, fontSize: 13, letterSpacing: 1 }}>{initials(settings.ownerName)}</Text>
+              <Text style={{ fontFamily: fonts.display, color: colors.background, fontSize: fs(13), letterSpacing: 1 }}>{initials(settings.ownerName)}</Text>
             </View>
           </Pressable>
         </View>
@@ -39,7 +39,10 @@ export function openAppointment(id: string) {
 }
 
 export function AppointmentRow({ a, showDate, showProfessional }: { a: Appointment; showDate?: boolean; showProfessional?: boolean }) {
+  const { scoped, settings } = useDb();
   const inactive = !occupiesSchedule(a.status);
+  // Na equipe, cada profissional tem uma cor na agenda.
+  const proColor = settings.teamMode === 'team' ? scoped.professionals.find((p) => p.id === a.professionalId)?.color : undefined;
   const minutes = Math.round((new Date(a.endAt).getTime() - new Date(a.startAt).getTime()) / 60000);
   return (
     <Pressable
@@ -48,16 +51,22 @@ export function AppointmentRow({ a, showDate, showProfessional }: { a: Appointme
       accessibilityLabel={`Ver agendamento de ${a.clientName} às ${time(a.startAt)}`}
       style={({ pressed }) => ({ flexDirection: 'row', gap: 12, paddingVertical: 12, alignItems: 'flex-start', opacity: pressed ? 0.7 : 1 })}
     >
+      {proColor ? <View style={{ width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: proColor, marginRight: -4 }} /> : null}
       <View style={{ width: showDate ? 84 : 52 }}>
         {showDate ? <Text variant="caption" style={{ color: colors.ink }}>{mediumDate(dateKeyOf(a.startAt))}</Text> : null}
-        <Text style={{ fontFamily: fonts.sansSemibold, fontSize: showDate ? 14 : 17, color: inactive ? colors.muted : colors.brown, textDecorationLine: inactive ? 'line-through' : 'none' }}>{time(a.startAt)}</Text>
+        <Text style={{ fontFamily: fonts.sansSemibold, fontSize: fs(showDate ? 14 : 17), color: inactive ? colors.muted : colors.brown, textDecorationLine: inactive ? 'line-through' : 'none' }}>{time(a.startAt)}</Text>
       </View>
       <View style={{ flex: 1, gap: 3 }}>
         <Text variant="label" numberOfLines={1}>{a.clientName}</Text>
         <Text variant="small" numberOfLines={1}>
           {a.serviceName} · {duration(minutes)} · {money(a.priceInCents)}
         </Text>
-        {showProfessional ? <Text variant="caption" numberOfLines={1}>{a.professionalName}</Text> : null}
+        {showProfessional ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {proColor ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: proColor }} /> : null}
+            <Text variant="caption" numberOfLines={1}>{a.professionalName}</Text>
+          </View>
+        ) : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
           <StatusBadge status={a.status} />
           {signalState(a) === 'pending' && a.status !== 'signal_pending' ? <Text variant="caption" style={{ color: colors.amber, alignSelf: 'center' }}>Sinal pendente</Text> : null}

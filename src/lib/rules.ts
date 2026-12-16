@@ -5,11 +5,18 @@ import type {
   BookingSource,
   Client,
   ClientSource,
+  Expense,
+  ExpenseCategory,
+  PaymentMethod,
   Service,
   ServiceCategory,
+  Specialty,
+  StoreSettings,
+  TimeBlock,
 } from './types';
 import { dateKeyOf, minutesOfDay } from './format';
 
+// Regras da agenda. Valores vêm de Configurações > Agenda (ver applySchedule).
 export const studioSettings = {
   openingTime: '08:00',
   closingTime: '19:00',
@@ -19,6 +26,28 @@ export const studioSettings = {
   maintenanceWindowDays: { from: 15, to: 20 },
   newClientDays: 30,
   slotStepMinutes: 15,
+};
+
+export function applySchedule(s: Pick<StoreSettings, 'openingTime' | 'closingTime' | 'workingWeekdays' | 'minFreeSlotMinutes' | 'maintenanceFromDays' | 'maintenanceToDays' | 'newClientDays' | 'slotStepMinutes'>) {
+  studioSettings.openingTime = s.openingTime;
+  studioSettings.closingTime = s.closingTime;
+  studioSettings.workingWeekdays = s.workingWeekdays;
+  studioSettings.minFreeSlotMinutes = s.minFreeSlotMinutes;
+  studioSettings.maintenanceWindowDays = { from: s.maintenanceFromDays, to: s.maintenanceToDays };
+  studioSettings.newClientDays = s.newClientDays;
+  studioSettings.slotStepMinutes = s.slotStepMinutes;
+}
+
+export const specialtyLabel: Record<Specialty, string> = {
+  lash: 'Lash designer',
+  sobrancelha: 'Sobrancelhas',
+  nail: 'Nail designer',
+  cabelo: 'Cabeleireira',
+  maquiagem: 'Maquiagem',
+  estetica: 'Estética',
+  depilacao: 'Depilação',
+  massagem: 'Massagem',
+  recepcao: 'Recepção',
 };
 
 export const statusMeta: Record<AppointmentStatus, { label: string; tone: Tone; description: string }> = {
@@ -124,6 +153,19 @@ export function findConflicts(
   );
 }
 
+/** Bloqueios que atingem a profissional (os sem profissional valem para todas). */
+export function findBlockConflicts(
+  candidate: { tenantId: string; professionalId: string; startAt: string; endAt: string },
+  blocks: TimeBlock[],
+): TimeBlock[] {
+  return blocks.filter(
+    (b) =>
+      b.tenantId === candidate.tenantId &&
+      (b.professionalId === null || b.professionalId === candidate.professionalId) &&
+      overlaps(candidate.startAt, candidate.endAt, b.startAt, b.endAt),
+  );
+}
+
 export function sortByStart<T extends { startAt: string }>(list: T[]): T[] {
   return [...list].sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime());
 }
@@ -154,12 +196,41 @@ export interface FreeGap {
   end: number;
 }
 
-export function freeGaps(dayAppointments: Appointment[], professionalId: string): FreeGap[] {
+/** Minutos do dia ocupados por um período, recortado ao dia informado. */
+function clipToDay(startAt: string, endAt: string, dateKey: string): { start: number; end: number } {
+  const start = dateKeyOf(startAt) < dateKey ? 0 : minutesOfDay(startAt);
+  const end = dateKeyOf(endAt) > dateKey ? 24 * 60 : minutesOfDay(endAt);
+  return { start, end };
+}
+
+export function blocksOnDay(blocks: TimeBlock[], dateKey: string, professionalId?: string): TimeBlock[] {
+  return sortByStart(
+    blocks.filter(
+      (b) =>
+        dateKeyOf(b.startAt) <= dateKey &&
+        dateKeyOf(new Date(new Date(b.endAt).getTime() - 1)) >= dateKey &&
+        (!professionalId || b.professionalId === null || b.professionalId === professionalId),
+    ),
+  );
+}
+
+export function blockRangeOnDay(b: TimeBlock, dateKey: string) {
+  return clipToDay(b.startAt, b.endAt, dateKey);
+}
+
+export function freeGaps(dayAppointments: Appointment[], professionalId: string, dayBlocks: TimeBlock[] = [], dateKey?: string): FreeGap[] {
   const open = timeToMinutes(studioSettings.openingTime);
   const close = timeToMinutes(studioSettings.closingTime);
-  const busy = dayAppointments
-    .filter((a) => a.professionalId === professionalId && occupiesSchedule(a.status))
-    .map((a) => ({ start: Math.max(minutesOfDay(a.startAt), open), end: Math.min(minutesOfDay(a.endAt), close) }))
+  const blockRanges = dateKey
+    ? dayBlocks.filter((b) => b.professionalId === null || b.professionalId === professionalId).map((b) => clipToDay(b.startAt, b.endAt, dateKey))
+    : [];
+  const busy = [
+    ...dayAppointments
+      .filter((a) => a.professionalId === professionalId && occupiesSchedule(a.status))
+      .map((a) => ({ start: minutesOfDay(a.startAt), end: minutesOfDay(a.endAt) })),
+    ...blockRanges,
+  ]
+    .map((b) => ({ start: Math.max(b.start, open), end: Math.min(b.end, close) }))
     .filter((b) => b.end > b.start)
     .sort((a, b) => a.start - b.start);
   const gaps: FreeGap[] = [];
@@ -308,4 +379,201 @@ export function matchesAgendaFilter(status: AppointmentStatus, f: AgendaStatusFi
     case 'inactive':
       return !occupiesSchedule(status);
   }
+}
+
+// Financeiro -------------------------------------------------------------
+
+export const paymentMethodLabel: Record<PaymentMethod, string> = {
+  pix: 'Pix',
+  dinheiro: 'Dinheiro',
+  debito: 'Cartão de débito',
+  credito: 'Cartão de crédito',
+  outro: 'Outro',
+};
+
+export const expenseCategoryLabel: Record<ExpenseCategory, string> = {
+  material: 'Material e produtos',
+  aluguel: 'Aluguel',
+  contas: 'Contas (luz, água, internet)',
+  marketing: 'Divulgação',
+  equipamento: 'Equipamentos',
+  comissao: 'Comissão e repasses',
+  outro: 'Outro',
+};
+
+export interface Period {
+  from: string;
+  /** Inclusivo. */
+  to: string;
+}
+
+export type PeriodPreset = 'today' | 'week' | 'month' | 'last_month' | '30d' | '90d';
+
+export const periodLabel: Record<PeriodPreset, string> = {
+  today: 'Hoje',
+  week: '7 dias',
+  month: 'Este mês',
+  last_month: 'Mês passado',
+  '30d': '30 dias',
+  '90d': '90 dias',
+};
+
+export function periodFor(preset: PeriodPreset, today: string): Period {
+  const [y, m] = today.split('-').map(Number);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const lastDay = (yy: number, mm: number) => new Date(yy, mm, 0).getDate();
+  const shift = (days: number) => {
+    const [yy, mm, dd] = today.split('-').map(Number);
+    return dateKeyOf(new Date(yy, mm - 1, dd + days));
+  };
+  switch (preset) {
+    case 'today':
+      return { from: today, to: today };
+    case 'week':
+      return { from: shift(-6), to: today };
+    case '30d':
+      return { from: shift(-29), to: today };
+    case '90d':
+      return { from: shift(-89), to: today };
+    case 'month':
+      return { from: `${y}-${pad(m)}-01`, to: `${y}-${pad(m)}-${pad(lastDay(y, m))}` };
+    case 'last_month': {
+      const ly = m === 1 ? y - 1 : y;
+      const lm = m === 1 ? 12 : m - 1;
+      return { from: `${ly}-${pad(lm)}-01`, to: `${ly}-${pad(lm)}-${pad(lastDay(ly, lm))}` };
+    }
+  }
+}
+
+export function inPeriod(dateKey: string, p: Period): boolean {
+  return dateKey >= p.from && dateKey <= p.to;
+}
+
+/** Valor recebido de um atendimento concluído. Sem registro, considera o preço cheio. */
+export function receivedFor(a: Appointment): number {
+  return a.paidInCents ?? a.priceInCents;
+}
+
+export interface FinanceEntry {
+  id: string;
+  kind: 'income' | 'signal' | 'expense';
+  date: string;
+  title: string;
+  detail: string;
+  amountInCents: number;
+  appointmentId?: string;
+  expenseId?: string;
+}
+
+export function financeSummary(appointments: Appointment[], expenses: Expense[], p: Period, todayKey: string) {
+  const inP = appointments.filter((a) => inPeriod(dateKeyOf(a.startAt), p));
+  const completed = inP.filter((a) => a.status === 'completed');
+  // Sinais já pagos de atendimentos que ainda não foram concluídos.
+  const signals = inP.filter((a) => a.status !== 'completed' && signalState(a) === 'paid');
+  const exp = expenses.filter((e) => inPeriod(e.date, p));
+  const income = completed.reduce((s, a) => s + receivedFor(a), 0);
+  const signalIncome = signals.reduce((s, a) => s + a.signalInCents, 0);
+  const expenseTotal = exp.reduce((s, e) => s + e.amountInCents, 0);
+  const byMethod = new Map<PaymentMethod | 'nao_informado', number>();
+  for (const a of completed) {
+    const k = a.paymentMethod ?? 'nao_informado';
+    byMethod.set(k, (byMethod.get(k) ?? 0) + receivedFor(a));
+  }
+  const byCategory = new Map<ExpenseCategory, number>();
+  for (const e of exp) byCategory.set(e.category, (byCategory.get(e.category) ?? 0) + e.amountInCents);
+  // A receber: atendimentos futuros (a partir de hoje) que ainda vão acontecer.
+  const toReceive = inP
+    .filter((a) => occupiesSchedule(a.status) && a.status !== 'completed' && dateKeyOf(a.startAt) >= todayKey)
+    .reduce((s, a) => s + a.priceInCents - (signalState(a) === 'paid' ? a.signalInCents : 0), 0);
+  const entries: FinanceEntry[] = [
+    ...completed.map((a) => ({
+      id: `in_${a.id}`,
+      kind: 'income' as const,
+      date: a.startAt,
+      title: a.clientName,
+      detail: `${a.serviceName} · ${a.paymentMethod ? paymentMethodLabel[a.paymentMethod] : 'forma não informada'}`,
+      amountInCents: receivedFor(a),
+      appointmentId: a.id,
+    })),
+    ...signals.map((a) => ({
+      id: `sig_${a.id}`,
+      kind: 'signal' as const,
+      date: a.startAt,
+      title: `Sinal · ${a.clientName}`,
+      detail: a.serviceName,
+      amountInCents: a.signalInCents,
+      appointmentId: a.id,
+    })),
+    ...exp.map((e) => ({
+      id: `ex_${e.id}`,
+      kind: 'expense' as const,
+      date: `${e.date}T12:00:00`,
+      title: e.description,
+      detail: expenseCategoryLabel[e.category],
+      amountInCents: e.amountInCents,
+      expenseId: e.id,
+    })),
+  ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  return {
+    income,
+    signalIncome,
+    expenseTotal,
+    balance: income + signalIncome - expenseTotal,
+    toReceive,
+    completedCount: completed.length,
+    averageTicket: completed.length ? Math.round(income / completed.length) : 0,
+    byMethod: [...byMethod.entries()].sort((a, b) => b[1] - a[1]),
+    byCategory: [...byCategory.entries()].sort((a, b) => b[1] - a[1]),
+    entries,
+  };
+}
+
+// Relatórios -------------------------------------------------------------
+
+export function reportSummary(appointments: Appointment[], clients: Client[], p: Period) {
+  const inP = appointments.filter((a) => inPeriod(dateKeyOf(a.startAt), p));
+  const count = (f: (a: Appointment) => boolean) => inP.filter(f).length;
+  const completed = inP.filter((a) => a.status === 'completed');
+  const cancelled = count((a) => a.status === 'cancelled_by_client' || a.status === 'cancelled_by_business');
+  const noShows = count((a) => a.status === 'no_show');
+  const group = <K extends string>(list: Appointment[], key: (a: Appointment) => K, value: (a: Appointment) => number = () => 1) => {
+    const m = new Map<K, number>();
+    for (const a of list) m.set(key(a), (m.get(key(a)) ?? 0) + value(a));
+    return [...m.entries()].sort((x, y) => y[1] - x[1]);
+  };
+  const weekdayCounts = [0, 0, 0, 0, 0, 0, 0];
+  const hourCounts = new Map<number, number>();
+  for (const a of inP.filter((x) => occupiesSchedule(x.status))) {
+    const d = new Date(a.startAt);
+    weekdayCounts[d.getDay()] += 1;
+    hourCounts.set(d.getHours(), (hourCounts.get(d.getHours()) ?? 0) + 1);
+  }
+  // Clientes atendidas no período: novas (primeiro atendimento concluído no período) e que voltaram.
+  const firstCompleted = new Map<string, string>();
+  for (const a of sortByStart(appointments.filter((x) => x.status === 'completed'))) {
+    if (!firstCompleted.has(a.clientId)) firstCompleted.set(a.clientId, dateKeyOf(a.startAt));
+  }
+  const served = new Set(completed.map((a) => a.clientId));
+  let firstTime = 0;
+  for (const id of served) if (inPeriod(firstCompleted.get(id) ?? '', p)) firstTime += 1;
+  const newRegistrations = clients.filter((c) => inPeriod(dateKeyOf(c.createdAt), p)).length;
+  return {
+    total: inP.length,
+    completed: completed.length,
+    cancelled,
+    noShows,
+    lossRate: inP.length ? (cancelled + noShows) / inP.length : 0,
+    revenue: completed.reduce((s, a) => s + receivedFor(a), 0),
+    byService: group(completed, (a) => a.serviceName),
+    revenueByService: group(completed, (a) => a.serviceName, receivedFor),
+    byProfessional: group(completed, (a) => a.professionalName, receivedFor),
+    countByProfessional: group(completed, (a) => a.professionalName),
+    bySource: group(inP, (a) => bookingSourceLabel[a.source]),
+    weekdayCounts,
+    busiestHours: [...hourCounts.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3),
+    clientsServed: served.size,
+    firstTimeClients: firstTime,
+    returningClients: served.size - firstTime,
+    newRegistrations,
+  };
 }

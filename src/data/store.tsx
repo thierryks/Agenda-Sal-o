@@ -4,19 +4,20 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { newId } from '@/lib/format';
-import { endAtFor, findConflicts, nextStatuses, sortByStart } from '@/lib/rules';
-import type { Appointment, AppointmentStatus, BookingSource, Client, DbState, Service, StoreSettings } from '@/lib/types';
+import { endAtFor, findBlockConflicts, findConflicts, nextStatuses, sortByStart } from '@/lib/rules';
+import type { Appointment, AppointmentStatus, BookingSource, Client, DbState, Expense, PaymentMethod, Professional, Service, StoreSettings, TimeBlock } from '@/lib/types';
 import { createSeed, DB_VERSION, defaultSettings, TENANT_ID } from './seed';
 
 const DB_KEY = 'lmbeauty:db';
 const SESSION_KEY = 'lmbeauty:session';
+const AUTH_KEY = 'lmbeauty:auth';
 
 // Conta de demonstração (etapa sem backend). Trocar por autenticação real depois.
 export const DEMO_LOGIN = { phone: '5521900000000', password: 'cilios2026', userName: 'Letícia Mariana' };
 
 export class ConflictError extends Error {
-  constructor(public conflicts: Appointment[]) {
-    super('Este horário já está ocupado para esta profissional.');
+  constructor(public conflicts: Appointment[], public blocks: TimeBlock[] = []) {
+    super(conflicts.length ? 'Este horário já está ocupado para esta profissional.' : 'Este horário está bloqueado na agenda.');
   }
 }
 export class ValidationError extends Error {}
@@ -45,14 +46,42 @@ export interface NewAppointmentInput {
 export type ClientInput = Omit<Client, 'id' | 'tenantId' | 'createdAt' | 'updatedAt' | 'active'>;
 export type ServiceInput = Omit<Service, 'id' | 'tenantId'>;
 export type SettingsInput = Partial<Omit<StoreSettings, 'tenantId' | 'updatedAt'>>;
+export type ProfessionalInput = Omit<Professional, 'id' | 'tenantId'>;
+export type BlockInput = Omit<TimeBlock, 'id' | 'tenantId' | 'createdAt'>;
+export type ExpenseInput = Omit<Expense, 'id' | 'tenantId' | 'createdAt'>;
+export interface PaymentInput {
+  paidInCents: number;
+  paymentMethod: PaymentMethod;
+}
 
 /** Atualiza dados salvos de versões anteriores sem perder o que a usuária criou. */
-function migrate(raw: DbState | (Omit<DbState, 'settings'> & { version: number })): DbState | null {
-  if (raw.version === DB_VERSION) return raw as DbState;
-  if (raw.version === 1) {
-    return { ...(raw as Omit<DbState, 'settings'>), version: DB_VERSION, settings: raw.tenants.map((t) => defaultSettings(t.id)) };
+const PRO_COLORS = ['#b8860b', '#7a5c8e', '#4f6e4b', '#a0524d', '#3f6c8a', '#8a6d3b'];
+
+function migrate(raw: any): DbState | null {
+  if (!raw || typeof raw.version !== 'number' || raw.version > DB_VERSION) return null;
+  let d = raw;
+  if (d.version === 1) d = { ...d, version: 2, settings: d.tenants.map((t: { id: string }) => defaultSettings(t.id)) };
+  if (d.version === 2) {
+    d = {
+      ...d,
+      version: 3,
+      // Configurações novas ganham o valor padrão; o que já existia é mantido.
+      settings: d.settings.map((x: StoreSettings) => ({ ...defaultSettings(x.tenantId), ...x })),
+      professionals: d.professionals.map((p: Omit<Professional, 'specialties' | 'color'>, i: number) => ({ specialties: ['lash'], color: PRO_COLORS[i % PRO_COLORS.length], ...p })),
+    };
   }
-  return null;
+  if (d.version === 3) d = { ...d, version: 4, blocks: [], expenses: [] };
+  return d as DbState;
+}
+
+async function readAuth(): Promise<{ phone: string; password: string }> {
+  try {
+    const raw = await AsyncStorage.getItem(AUTH_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // Sem senha salva: usa a da demonstração.
+  }
+  return { phone: DEMO_LOGIN.phone, password: DEMO_LOGIN.password };
 }
 
 interface DbContextValue {
@@ -63,14 +92,27 @@ interface DbContextValue {
   db: DbState;
   /** Só os dados da empresa da sessão. */
   scoped: Omit<DbState, 'version' | 'tenants' | 'settings'> & { tenantName: string };
-  checkAvailability(input: { serviceId: string; professionalId: string; startAt: string; ignoreId?: string }): { endAt: string; conflicts: Appointment[] } | null;
+  checkAvailability(input: { serviceId: string; professionalId: string; startAt: string; ignoreId?: string }): { endAt: string; conflicts: Appointment[]; blocks: TimeBlock[] } | null;
   createAppointment(input: NewAppointmentInput): Appointment;
-  setAppointmentStatus(id: string, status: AppointmentStatus): void;
+  /** Muda o status. Ao concluir, pode registrar quanto e como a cliente pagou. */
+  setAppointmentStatus(id: string, status: AppointmentStatus, payment?: PaymentInput): void;
+  setPayment(id: string, payment: PaymentInput): void;
+  addBlock(input: BlockInput): TimeBlock;
+  removeBlock(id: string): void;
+  saveExpense(id: string | null, input: ExpenseInput): Expense;
+  removeExpense(id: string): void;
+  /** Troca a senha de acesso (fica no aparelho nesta versão). */
+  changePassword(current: string, next: string): Promise<void>;
+  /** Recuperação da senha na demonstração: confirma o telefone e volta à senha inicial. */
+  resetPassword(phone: string): Promise<void>;
   findClientByPhone(phone: string, ignoreId?: string): Client | undefined;
   createClient(input: ClientInput, opts?: { allowDuplicatePhone?: boolean }): Client;
   updateClient(id: string, input: ClientInput): Client;
   setClientActive(id: string, active: boolean): void;
   saveService(id: string | null, input: ServiceInput): Service;
+  saveProfessional(id: string | null, input: ProfessionalInput): Professional;
+  /** Profissionais que aparecem na agenda: no modo individual, só a principal. */
+  bookableProfessionals: Professional[];
   /** Configurações da loja da sessão (nome, perfil, cores, logo). */
   settings: StoreSettings;
   updateSettings(patch: SettingsInput): void;
@@ -127,13 +169,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
       services: mine(db.services),
       clients: mine(db.clients).sort((a, b) => a.fullName.localeCompare(b.fullName, 'pt-BR')),
       appointments: sortByStart(mine(db.appointments)),
+      blocks: sortByStart(mine(db.blocks)),
+      expenses: mine(db.expenses).sort((a, b) => b.date.localeCompare(a.date)),
       alerts: mine(db.alerts),
     };
   }, [db, tenantId]);
 
   const signIn = useCallback(async (phone: string, password: string) => {
     await new Promise((r) => setTimeout(r, 300));
-    if (phone !== DEMO_LOGIN.phone || password !== DEMO_LOGIN.password) {
+    const auth = await readAuth();
+    if (phone !== auth.phone || password !== auth.password) {
       throw new ValidationError('Telefone ou senha incorretos.');
     }
     const s = { userName: DEMO_LOGIN.userName, tenantId: TENANT_ID };
@@ -146,13 +191,31 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setSession(null);
   }, []);
 
+  const changePassword = useCallback(async (current: string, next: string) => {
+    const auth = await readAuth();
+    if (current !== auth.password) throw new ValidationError('A senha atual está incorreta.');
+    if (next.length < 8) throw new ValidationError('A nova senha precisa ter pelo menos 8 caracteres.');
+    await AsyncStorage.setItem(AUTH_KEY, JSON.stringify({ ...auth, password: next }));
+  }, []);
+
+  const resetPassword = useCallback(async (phone: string) => {
+    await new Promise((r) => setTimeout(r, 300));
+    const auth = await readAuth();
+    if (phone !== auth.phone) throw new ValidationError('Não encontramos uma conta com este telefone.');
+    await AsyncStorage.removeItem(AUTH_KEY);
+  }, []);
+
   const checkAvailability: DbContextValue['checkAvailability'] = useCallback(
     ({ serviceId, professionalId, startAt, ignoreId }) => {
       const d = dbRef.current;
       const service = d.services.find((s) => s.id === serviceId && s.tenantId === tenantId);
       if (!service) return null;
       const endAt = endAtFor(startAt, service);
-      return { endAt, conflicts: findConflicts({ id: ignoreId, tenantId, professionalId, startAt, endAt }, d.appointments) };
+      return {
+        endAt,
+        conflicts: findConflicts({ id: ignoreId, tenantId, professionalId, startAt, endAt }, d.appointments),
+        blocks: findBlockConflicts({ tenantId, professionalId, startAt, endAt }, d.blocks),
+      };
     },
     [tenantId],
   );
@@ -169,7 +232,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (input.signalInCents > service.priceInCents) throw new ValidationError('O sinal não pode ser maior que o valor do serviço.');
       const endAt = endAtFor(input.startAt, service);
       const conflicts = findConflicts({ tenantId, professionalId: prof.id, startAt: input.startAt, endAt }, d.appointments);
-      if (conflicts.length) throw new ConflictError(conflicts);
+      const blocked = findBlockConflicts({ tenantId, professionalId: prof.id, startAt: input.startAt, endAt }, d.blocks);
+      if (conflicts.length || blocked.length) throw new ConflictError(conflicts, blocked);
       const now = new Date().toISOString();
       const apt: Appointment = {
         id: newId('apt'),
@@ -200,17 +264,84 @@ export function DataProvider({ children }: { children: ReactNode }) {
   );
 
   const setAppointmentStatus = useCallback(
-    (id: string, status: AppointmentStatus) => {
+    (id: string, status: AppointmentStatus, payment?: PaymentInput) => {
       setDb((d) => ({
         ...d,
         appointments: d.appointments.map((a) => {
           if (a.id !== id || a.tenantId !== tenantId) return a;
           if (!nextStatuses[a.status].includes(status)) return a;
           const now = new Date().toISOString();
-          return { ...a, status, updatedAt: now, history: [...(a.history ?? []), { at: now, from: a.status, to: status }] };
+          const paid = status === 'completed' && payment ? { paidInCents: Math.max(0, Math.round(payment.paidInCents)), paymentMethod: payment.paymentMethod, paidAt: now } : {};
+          return { ...a, ...paid, status, updatedAt: now, history: [...(a.history ?? []), { at: now, from: a.status, to: status }] };
         }),
       }));
     },
+    [tenantId],
+  );
+
+  const setPayment = useCallback(
+    (id: string, payment: PaymentInput) => {
+      if (!Number.isInteger(payment.paidInCents) || payment.paidInCents < 0) throw new ValidationError('Valor inválido.');
+      setDb((d) => ({
+        ...d,
+        appointments: d.appointments.map((a) =>
+          a.id === id && a.tenantId === tenantId && a.status === 'completed'
+            ? { ...a, paidInCents: payment.paidInCents, paymentMethod: payment.paymentMethod, paidAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
+            : a,
+        ),
+      }));
+    },
+    [tenantId],
+  );
+
+  const addBlock = useCallback(
+    (input: BlockInput) => {
+      if (new Date(input.endAt).getTime() <= new Date(input.startAt).getTime()) throw new ValidationError('O fim precisa ser depois do início.');
+      const d = dbRef.current;
+      if (input.professionalId && !d.professionals.some((p) => p.id === input.professionalId && p.tenantId === tenantId)) {
+        throw new ValidationError('Profissional não encontrada.');
+      }
+      const block: TimeBlock = { ...input, reason: input.reason.trim() || 'Horário bloqueado', id: newId('blk'), tenantId, createdAt: new Date().toISOString() };
+      const next = { ...d, blocks: [...d.blocks, block] };
+      dbRef.current = next;
+      setDb(next);
+      return block;
+    },
+    [tenantId],
+  );
+
+  const removeBlock = useCallback(
+    (id: string) => setDb((d) => ({ ...d, blocks: d.blocks.filter((b) => !(b.id === id && b.tenantId === tenantId)) })),
+    [tenantId],
+  );
+
+  const saveExpense = useCallback(
+    (id: string | null, input: ExpenseInput) => {
+      const description = input.description.trim();
+      if (description.length < 2) throw new ValidationError('Descreva a despesa.');
+      if (!Number.isInteger(input.amountInCents) || input.amountInCents <= 0) throw new ValidationError('Informe o valor da despesa.');
+      const d = dbRef.current;
+      let saved: Expense;
+      let expenses: Expense[];
+      if (id) {
+        const current = d.expenses.find((e) => e.id === id && e.tenantId === tenantId);
+        if (!current) throw new ValidationError('Despesa não encontrada.');
+        saved = { ...current, ...input, description };
+        expenses = d.expenses.map((e) => (e.id === id ? saved : e));
+      } else {
+        saved = { ...input, description, id: newId('exp'), tenantId, createdAt: new Date().toISOString() };
+        expenses = [...d.expenses, saved];
+      }
+      const next = { ...d, expenses };
+      dbRef.current = next;
+      setDb(next);
+      return saved;
+    },
+    [tenantId],
+  );
+
+  const removeExpense = useCallback(
+    (id: string) => setDb((d) => ({ ...d, expenses: d.expenses.filter((e) => !(e.id === id && e.tenantId === tenantId)) })),
     [tenantId],
   );
 
@@ -285,7 +416,40 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [tenantId],
   );
 
+  const saveProfessional = useCallback(
+    (id: string | null, input: ProfessionalInput) => {
+      const name = input.name.trim();
+      if (name.length < 2) throw new ValidationError('Informe o nome da profissional.');
+      const d = dbRef.current;
+      let saved: Professional;
+      let professionals: Professional[];
+      if (id) {
+        const current = d.professionals.find((p) => p.id === id && p.tenantId === tenantId);
+        if (!current) throw new ValidationError('Profissional não encontrada.');
+        saved = { ...current, ...input, name };
+        professionals = d.professionals.map((p) => (p.id === id ? saved : p));
+      } else {
+        saved = { ...input, name, id: newId('prof'), tenantId };
+        professionals = [...d.professionals, saved];
+      }
+      // O nome também muda nos agendamentos já feitos.
+      const appointments = id ? d.appointments.map((a) => (a.professionalId === id ? { ...a, professionalName: name } : a)) : d.appointments;
+      const next = { ...d, professionals, appointments };
+      dbRef.current = next;
+      setDb(next);
+      return saved;
+    },
+    [tenantId],
+  );
+
   const settings = useMemo(() => db.settings.find((x) => x.tenantId === tenantId) ?? defaultSettings(tenantId), [db.settings, tenantId]);
+
+  const bookableProfessionals = useMemo(() => {
+    const active = scoped.professionals.filter((p) => p.active);
+    if (settings.teamMode !== 'solo') return active;
+    const main = active.find((p) => p.id === settings.mainProfessionalId) ?? active[0];
+    return main ? [main] : [];
+  }, [scoped.professionals, settings.teamMode, settings.mainProfessionalId]);
 
   const updateSettings = useCallback(
     (patch: SettingsInput) => {
@@ -316,15 +480,24 @@ export function DataProvider({ children }: { children: ReactNode }) {
     checkAvailability,
     createAppointment,
     setAppointmentStatus,
+    setPayment,
+    addBlock,
+    removeBlock,
+    saveExpense,
+    removeExpense,
+    changePassword,
+    resetPassword,
     findClientByPhone,
     createClient,
     updateClient,
     setClientActive,
     saveService,
+    saveProfessional,
+    bookableProfessionals,
     settings,
     updateSettings,
     resetDemo,
-  }), [ready, session, signIn, signOut, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, findClientByPhone, createClient, updateClient, setClientActive, saveService, settings, updateSettings, resetDemo]);
+  }), [ready, session, signIn, signOut, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveExpense, removeExpense, changePassword, resetPassword, findClientByPhone, createClient, updateClient, setClientActive, saveService, saveProfessional, bookableProfessionals, settings, updateSettings, resetDemo]);
 
   return <DbContext.Provider value={value}>{children}</DbContext.Provider>;
 }

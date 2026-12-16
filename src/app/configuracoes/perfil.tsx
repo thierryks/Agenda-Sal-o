@@ -1,21 +1,19 @@
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
-import { Banner, Brand, Button, Card, Field, Icon, Input, Logo, Screen, Text } from '@/components/ui';
+import { Banner, Brand, Button, Card, Field, Input, Logo, Screen, Text } from '@/components/ui';
 import { useDb } from '@/data/store';
-import { colors, fonts, isHexColor, palettes, type PaletteId } from '@/lib/theme';
+import { colors } from '@/lib/theme';
 
 // Logo maior que isso deixa o app lento para salvar (fica guardada no aparelho).
 const MAX_LOGO_CHARS = 1_500_000;
 
-export default function SettingsScreen() {
+export default function ProfileSettings() {
   const { settings, updateSettings } = useDb();
   const [ownerName, setOwnerName] = useState(settings.ownerName);
   const [storeName, setStoreName] = useState(settings.storeName);
   const [tagline, setTagline] = useState(settings.tagline);
-  const [customHex, setCustomHex] = useState(settings.customPrimary ?? '');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
   const [logoError, setLogoError] = useState<string | null>(null);
@@ -31,22 +29,6 @@ export default function SettingsScreen() {
     if (Object.keys(e).length) return;
     updateSettings({ ownerName: ownerName.trim(), storeName: storeName.trim(), tagline: tagline.trim() });
     setSaved(true);
-  }
-
-  // Trocar a cor redesenha o app inteiro; depois volta para esta tela.
-  function changeTheme(patch: { paletteId?: PaletteId; customPrimary?: string }) {
-    updateSettings(patch);
-    setTimeout(() => router.push('/configuracoes'), 60);
-  }
-
-  function applyCustom() {
-    const v = customHex.trim();
-    if (!isHexColor(v)) {
-      setErrors((e) => ({ ...e, hex: 'Use o formato #RRGGBB, ex.: #7a4b5c.' }));
-      return;
-    }
-    setErrors((e) => ({ ...e, hex: '' }));
-    changeTheme({ customPrimary: v });
   }
 
   async function pickLogo() {
@@ -105,42 +87,6 @@ export default function SettingsScreen() {
       </Card>
       {logoError ? <Banner title={logoError} /> : null}
 
-      <Text variant="heading" style={{ marginTop: 6 }}>Cores do app</Text>
-      <View style={{ gap: 10 }}>
-        {(Object.keys(palettes) as PaletteId[]).map((id) => {
-          const p = palettes[id].palette;
-          const active = settings.paletteId === id && !settings.customPrimary;
-          return (
-            <Pressable
-              key={id}
-              onPress={() => changeTheme({ paletteId: id, customPrimary: undefined })}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              accessibilityLabel={`Paleta ${palettes[id].label}`}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: active ? 2 : 1, borderColor: active ? colors.brown : colors.line, backgroundColor: p.background }}
-            >
-              <View style={{ flexDirection: 'row' }}>
-                {[p.brown, p.gold, p.sand].map((c, i) => (
-                  <View key={c + i} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: c, marginLeft: i ? -8 : 0, borderWidth: 2, borderColor: p.surface }} />
-                ))}
-              </View>
-              <Text style={{ flex: 1, fontFamily: fonts.sansMedium, fontSize: 15, color: p.ink }}>{palettes[id].label}</Text>
-              {active ? <Icon name="check" color={p.brown} /> : null}
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <Field label="Cor principal personalizada" optional error={errors.hex || undefined} hint="Troca a cor dos botões e títulos. Formato #RRGGBB.">
-        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-          <View style={{ width: 46, height: 46, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: isHexColor(customHex) ? customHex : colors.surface }} />
-          <View style={{ flex: 1 }}>
-            <Input value={customHex} onChangeText={(v) => setCustomHex(v.startsWith('#') || !v ? v : `#${v}`)} autoCapitalize="none" autoCorrect={false} maxLength={7} placeholder="#7a4b5c" invalid={!!errors.hex} />
-          </View>
-          <Button label="Aplicar" size="sm" onPress={applyCustom} />
-        </View>
-      </Field>
-      {settings.customPrimary ? <Button label="Voltar para a cor da paleta" variant="link" size="sm" style={{ alignSelf: 'flex-start' }} onPress={() => { setCustomHex(''); changeTheme({ customPrimary: undefined }); }} /> : null}
     </Screen>
   );
 }
