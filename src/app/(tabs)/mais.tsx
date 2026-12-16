@@ -16,7 +16,8 @@ const tools: { label: string; icon: IconName; description: string; href: '/finan
 ];
 
 export default function MoreScreen() {
-  const { settings, signOut, resetDemo } = useDb();
+  const { settings, signOut, resetDemo, cloud, session, refresh } = useDb();
+  const [refreshing, setRefreshing] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   return (
     <TabScreen>
@@ -51,12 +52,31 @@ export default function MoreScreen() {
         ))}
       </View>
 
+      {cloud ? (
+        <View style={{ gap: 10 }}>
+          <Text variant="heading">Conta on-line</Text>
+          <Text variant="small">Conectada como {session?.email}. Tudo fica salvo no servidor e aparece em qualquer aparelho em que você entrar.</Text>
+          <Button
+            label={refreshing ? 'Atualizando…' : 'Atualizar dados do servidor'}
+            icon="refresh-cw"
+            variant="secondary"
+            loading={refreshing}
+            onPress={async () => {
+              setRefreshing(true);
+              await refresh().catch(() => {});
+              setRefreshing(false);
+            }}
+          />
+          <Button label="Sair" icon="log-out" variant="ghost" onPress={signOut} />
+        </View>
+      ) : (
       <View style={{ gap: 10 }}>
         <Text variant="heading">Demonstração</Text>
         <Text variant="small">Os dados ficam salvos neste aparelho. Você pode voltar aos dados fictícios de exemplo a qualquer momento.</Text>
         <Button label="Restaurar dados de exemplo" icon="rotate-ccw" variant="secondary" onPress={() => setConfirmReset(true)} />
         <Button label="Sair" icon="log-out" variant="ghost" onPress={signOut} />
       </View>
+      )}
 
       <Text variant="script" style={{ fontSize: fs(24), textAlign: 'center', marginTop: 8, color: alpha(colors.brown, 0.75) }}>Voltado para a beleza na naturalidade.</Text>
 

@@ -46,7 +46,8 @@ function RootStack() {
       </View>
     );
   }
-  const loggedIn = !!session;
+  const needsStore = !!session?.needsStore;
+  const loggedIn = !!session && !needsStore;
   return (
     <>
       <StatusBar style={dark ? 'light' : 'dark'} />
@@ -61,8 +62,11 @@ function RootStack() {
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        <Stack.Protected guard={!loggedIn}>
+        <Stack.Protected guard={!session}>
           <Stack.Screen name="login" options={{ headerShown: false, title: 'Entrar' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={needsStore}>
+          <Stack.Screen name="criar-loja" options={{ headerShown: false, title: 'Criar loja' }} />
         </Stack.Protected>
         <Stack.Protected guard={loggedIn}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Início' }} />

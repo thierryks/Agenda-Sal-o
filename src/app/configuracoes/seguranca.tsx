@@ -6,7 +6,7 @@ import { DEMO_LOGIN, useDb, ValidationError } from '@/data/store';
 import { formatPhone } from '@/lib/format';
 
 export default function SecuritySettings() {
-  const { changePassword, signOut } = useDb();
+  const { changePassword, signOut, cloud, session } = useDb();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [repeat, setRepeat] = useState('');
@@ -33,8 +33,8 @@ export default function SecuritySettings() {
   return (
     <Screen padBottom={48}>
       <Card style={{ gap: 4 }}>
-        <Text variant="caption">Telefone de acesso</Text>
-        <Text variant="title">{formatPhone(DEMO_LOGIN.phone)}</Text>
+        <Text variant="caption">{cloud ? 'E-mail da conta' : 'Telefone de acesso (demonstração)'}</Text>
+        <Text variant="title">{cloud ? session?.email : formatPhone(DEMO_LOGIN.phone)}</Text>
       </Card>
 
       <Text variant="heading">Trocar senha</Text>
@@ -51,7 +51,9 @@ export default function SecuritySettings() {
       </Field>
       <View style={{ gap: 10 }}>
         <Button label={saving ? 'Salvando…' : 'Salvar nova senha'} onPress={save} loading={saving} />
-        <Text variant="caption">Nesta versão a senha fica guardada só neste aparelho. Quando o app usar o Supabase, o login passa a valer em qualquer aparelho.</Text>
+        <Text variant="caption">
+          {cloud ? 'A senha vale em qualquer aparelho em que você entrar.' : 'Na demonstração a senha fica guardada só neste aparelho.'}
+        </Text>
         <Button label="Sair da conta" icon="log-out" variant="ghost" onPress={signOut} />
       </View>
     </Screen>

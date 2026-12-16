@@ -152,8 +152,12 @@ export function initials(name: string): string {
     .join('');
 }
 
-let counter = 0;
-export function newId(prefix: string): string {
-  counter += 1;
-  return `${prefix}_${Date.now().toString(36)}${counter.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+/** Gera um UUID v4 (o mesmo formato de id que o Supabase usa). O prefixo fica só como pista no código. */
+export function newId(_prefix?: string): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0;
+    return (ch === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
 }

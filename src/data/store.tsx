@@ -7,10 +7,14 @@ import { newId } from '@/lib/format';
 import { endAtFor, findBlockConflicts, findConflicts, nextStatuses, sortByStart } from '@/lib/rules';
 import type { Appointment, AppointmentStatus, BookingSource, Client, DbState, Expense, PaymentMethod, Professional, Service, StoreSettings, TimeBlock } from '@/lib/types';
 import { createSeed, DB_VERSION, defaultSettings, TENANT_ID } from './seed';
+import { supabase } from './supabase/client';
+import * as remote from './supabase/remote';
 
 const DB_KEY = 'lmbeauty:db';
 const SESSION_KEY = 'lmbeauty:session';
 const AUTH_KEY = 'lmbeauty:auth';
+/** Última cópia dos dados da conta on-line, para abrir rápido e sem internet. */
+const CLOUD_KEY = 'lmbeauty:cloud-cache';
 
 // Conta de demonstração (etapa sem backend). Trocar por autenticação real depois.
 export const DEMO_LOGIN = { phone: '5521900000000', password: 'cilios2026', userName: 'Letícia Mariana' };
@@ -30,6 +34,35 @@ export class DuplicatePhoneError extends Error {
 export interface Session {
   userName: string;
   tenantId: string;
+  /** demo: dados fictícios só no aparelho. cloud: conta de verdade no Supabase. */
+  mode?: 'demo' | 'cloud';
+  userId?: string;
+  email?: string;
+  /** Conta criada, mas ainda sem loja (falta o passo "Criar sua loja"). */
+  needsStore?: boolean;
+}
+
+/** Traduz as mensagens do Supabase para algo que a pessoa entenda. */
+export function friendlyError(err: unknown, fallback = 'Não foi possível concluir agora. Tente de novo.'): string {
+  if (err instanceof ValidationError || err instanceof remote.RemoteError) {
+    const m = err.message;
+    if (/Invalid login credentials/i.test(m)) return 'E-mail ou senha incorretos.';
+    if (/Email not confirmed/i.test(m)) return 'Confirme seu e-mail pelo link que enviamos e tente de novo.';
+    if (/already registered|already been registered/i.test(m)) return 'Já existe uma conta com este e-mail. Use “Entrar”.';
+    if (/expired|invalid.*(token|otp)|token.*invalid/i.test(m)) return 'Código inválido ou vencido. Peça um novo.';
+    if (/rate limit|too many|security purposes/i.test(m)) return 'Muitas tentativas seguidas. Espere um minuto e tente de novo.';
+    if (/Password should be|weak/i.test(m)) return 'Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.';
+    if (/fetch|network/i.test(m)) return 'Sem conexão com o servidor. Confira a internet.';
+    return m;
+  }
+  if (err instanceof Error && /fetch|network/i.test(err.message)) return 'Sem conexão com o servidor. Confira a internet.';
+  return fallback;
+}
+
+/** Erro do Supabase vira ValidationError com a mensagem original (traduzida depois por friendlyError). */
+function authCheck<T extends { error: { message: string } | null }>(res: T): T {
+  if (res.error) throw new ValidationError(res.error.message);
+  return res;
 }
 
 export interface NewAppointmentInput {
@@ -87,8 +120,22 @@ async function readAuth(): Promise<{ phone: string; password: string }> {
 interface DbContextValue {
   ready: boolean;
   session: Session | null;
+  /** Entrar na demonstração (telefone e senha guardados no aparelho). */
   signIn(phone: string, password: string): Promise<void>;
   signOut(): Promise<void>;
+  /** Conta de verdade no Supabase. */
+  cloud: boolean;
+  signInEmail(email: string, password: string): Promise<void>;
+  /** Devolve 'confirm' quando o Supabase pede para confirmar o e-mail antes de entrar. */
+  signUp(name: string, email: string, password: string): Promise<'ok' | 'confirm'>;
+  createMyStore(storeName: string, ownerName: string): Promise<void>;
+  requestPasswordReset(email: string): Promise<void>;
+  confirmPasswordReset(email: string, code: string, newPassword: string): Promise<void>;
+  /** Último erro ao salvar no servidor (os dados são recarregados do servidor). */
+  syncError: string | null;
+  clearSyncError(): void;
+  /** Baixa de novo tudo do servidor. */
+  refresh(): Promise<void>;
   db: DbState;
   /** Só os dados da empresa da sessão. */
   scoped: Omit<DbState, 'version' | 'tenants' | 'settings'> & { tenantName: string };
@@ -124,18 +171,51 @@ const DbContext = createContext<DbContextValue | null>(null);
 export function DataProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [db, setDb] = useState<DbState>(() => createSeed());
+  // Referência sempre atual para validações síncronas.
+  const dbRef = useRef(db);
+  useLayoutEffect(() => {
+    dbRef.current = db;
+  }, [db]);
   const [session, setSession] = useState<Session | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const loaded = useRef(false);
+  const cloud = session?.mode === 'cloud' && !session.needsStore;
+  const cloudRef = useRef<{ userId: string; tenantId: string } | null>(null);
 
   useEffect(() => {
     (async () => {
       try {
-        const [rawDb, rawSession] = await Promise.all([AsyncStorage.getItem(DB_KEY), AsyncStorage.getItem(SESSION_KEY)]);
-        if (rawDb) {
-          const migrated = migrate(JSON.parse(rawDb));
-          if (migrated) setDb(migrated);
+        const rawSession = await AsyncStorage.getItem(SESSION_KEY);
+        const saved: Session | null = rawSession ? JSON.parse(rawSession) : null;
+        if (saved?.mode === 'cloud') {
+          // Abre com a última cópia e atualiza do servidor logo em seguida.
+          const { data } = await supabase.auth.getSession();
+          if (!data.session) {
+            await AsyncStorage.removeItem(SESSION_KEY);
+          } else {
+            const cached = await AsyncStorage.getItem(CLOUD_KEY);
+            const migrated = cached ? migrate(JSON.parse(cached)) : null;
+            if (migrated && migrated.tenants[0]?.id === saved.tenantId) setDb(migrated);
+            if (!saved.needsStore) cloudRef.current = { userId: saved.userId ?? data.session.user.id, tenantId: saved.tenantId };
+            setSession(saved);
+            if (!saved.needsStore) {
+              remote
+                .loadTenant(saved.tenantId, data.session.user.id, DB_VERSION)
+                .then((fresh) => {
+                  dbRef.current = fresh;
+                  setDb(fresh);
+                })
+                .catch((err) => setSyncError(`Não deu para atualizar do servidor. ${friendlyError(err)}`));
+            }
+          }
+        } else {
+          const rawDb = await AsyncStorage.getItem(DB_KEY);
+          if (rawDb) {
+            const migrated = migrate(JSON.parse(rawDb));
+            if (migrated) setDb(migrated);
+          }
+          if (saved) setSession({ ...saved, mode: 'demo' });
         }
-        if (rawSession) setSession(JSON.parse(rawSession));
       } catch {
         // Dados corrompidos: segue com a demonstração.
       } finally {
@@ -146,19 +226,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Grava no aparelho com um pequeno atraso, para não travar a tela a cada toque.
+  // A demonstração e a conta on-line ficam em lugares separados.
+  const storeKey = session?.mode === 'cloud' ? (session.needsStore ? null : CLOUD_KEY) : DB_KEY;
   useEffect(() => {
-    if (!loaded.current) return;
+    if (!loaded.current || !storeKey) return;
     const t = setTimeout(() => {
-      AsyncStorage.setItem(DB_KEY, JSON.stringify(db)).catch(() => {});
+      AsyncStorage.setItem(storeKey, JSON.stringify(db)).catch(() => {});
     }, 400);
     return () => clearTimeout(t);
-  }, [db]);
+  }, [db, storeKey]);
 
-  // Referência sempre atual para validações síncronas.
-  const dbRef = useRef(db);
-  useLayoutEffect(() => {
-    dbRef.current = db;
-  }, [db]);
   const tenantId = session?.tenantId ?? TENANT_ID;
 
   const scoped = useMemo(() => {
@@ -176,27 +253,135 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [db, tenantId]);
 
   const signIn = useCallback(async (phone: string, password: string) => {
+    cloudRef.current = null;
     await new Promise((r) => setTimeout(r, 300));
     const auth = await readAuth();
     if (phone !== auth.phone || password !== auth.password) {
       throw new ValidationError('Telefone ou senha incorretos.');
     }
-    const s = { userName: DEMO_LOGIN.userName, tenantId: TENANT_ID };
+    const s: Session = { userName: DEMO_LOGIN.userName, tenantId: TENANT_ID, mode: 'demo' };
     await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s));
     setSession(s);
   }, []);
 
-  const signOut = useCallback(async () => {
-    await AsyncStorage.removeItem(SESSION_KEY);
-    setSession(null);
+  const refresh = useCallback(async () => {
+    const c = cloudRef.current;
+    if (!c) return;
+    const fresh = await remote.loadTenant(c.tenantId, c.userId, DB_VERSION);
+    dbRef.current = fresh;
+    setDb(fresh);
   }, []);
 
+  /** Na conta on-line, grava no servidor sem travar a tela. Se falhar, avisa e recarrega do servidor. */
+  const push = useCallback(
+    (task: () => Promise<unknown>) => {
+      if (!cloudRef.current) return;
+      task().catch((err) => {
+        setSyncError(`Não foi possível salvar no servidor. ${friendlyError(err)}`);
+        refresh().catch(() => {});
+      });
+    },
+    [refresh],
+  );
+
+  const signOut = useCallback(async () => {
+    if (cloudRef.current || session?.mode === 'cloud') {
+      cloudRef.current = null;
+      await supabase.auth.signOut().catch(() => {});
+      // Volta para a demonstração guardada no aparelho.
+      let demo = createSeed();
+      try {
+        const raw = await AsyncStorage.getItem(DB_KEY);
+        const migrated = raw ? migrate(JSON.parse(raw)) : null;
+        if (migrated) demo = migrated;
+      } catch {
+        // usa os dados de exemplo
+      }
+      dbRef.current = demo;
+      setDb(demo);
+    }
+    await AsyncStorage.removeItem(SESSION_KEY);
+    setSyncError(null);
+    setSession(null);
+  }, [session?.mode]);
+
+  /** Depois do login no Supabase: acha a loja e baixa os dados. */
+  const finishCloudLogin = useCallback(async (user: { id: string; email?: string; user_metadata?: { full_name?: string } }) => {
+    const userName = user.user_metadata?.full_name || user.email || 'Minha conta';
+    const tid = await remote.myTenantId(user.id);
+    if (!tid) {
+      const s: Session = { mode: 'cloud', userId: user.id, email: user.email, userName, tenantId: '', needsStore: true };
+      await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s));
+      setSession(s);
+      return;
+    }
+    const fresh = await remote.loadTenant(tid, user.id, DB_VERSION);
+    cloudRef.current = { userId: user.id, tenantId: tid };
+    dbRef.current = fresh;
+    setDb(fresh);
+    const s: Session = { mode: 'cloud', userId: user.id, email: user.email, userName, tenantId: tid };
+    await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s));
+    setSyncError(null);
+    setSession(s);
+  }, []);
+
+  const signInEmail = useCallback(
+    async (email: string, password: string) => {
+      const { data } = authCheck(await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password }));
+      if (!data.user) throw new ValidationError('Não foi possível entrar agora.');
+      await finishCloudLogin(data.user);
+    },
+    [finishCloudLogin],
+  );
+
+  const signUp = useCallback(
+    async (name: string, email: string, password: string): Promise<'ok' | 'confirm'> => {
+      const { data } = authCheck(await supabase.auth.signUp({ email: email.trim().toLowerCase(), password, options: { data: { full_name: name.trim() } } }));
+      if (!data.session || !data.user) return 'confirm';
+      await finishCloudLogin(data.user);
+      return 'ok';
+    },
+    [finishCloudLogin],
+  );
+
+  const createMyStore = useCallback(
+    async (storeName: string, ownerName: string) => {
+      const { data } = authCheck(await supabase.auth.getUser());
+      if (!data.user) throw new ValidationError('Entre de novo na sua conta.');
+      await remote.createStore(storeName.trim(), ownerName.trim());
+      await finishCloudLogin(data.user);
+    },
+    [finishCloudLogin],
+  );
+
+  const requestPasswordReset = useCallback(async (email: string) => {
+    authCheck(await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase()));
+  }, []);
+
+  const confirmPasswordReset = useCallback(
+    async (email: string, code: string, newPassword: string) => {
+      if (newPassword.length < 8) throw new ValidationError('A nova senha precisa ter pelo menos 8 caracteres.');
+      const { data } = authCheck(await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code.trim(), type: 'recovery' }));
+      authCheck(await supabase.auth.updateUser({ password: newPassword }));
+      if (data.user) await finishCloudLogin(data.user);
+    },
+    [finishCloudLogin],
+  );
+
   const changePassword = useCallback(async (current: string, next: string) => {
+    if (next.length < 8) throw new ValidationError('A nova senha precisa ter pelo menos 8 caracteres.');
+    if (session?.mode === 'cloud' && session.email) {
+      // Confere a senha atual antes de trocar.
+      const check = await supabase.auth.signInWithPassword({ email: session.email, password: current });
+      if (check.error) throw new ValidationError('A senha atual está incorreta.');
+      authCheck(await supabase.auth.updateUser({ password: next }));
+      return;
+    }
     const auth = await readAuth();
     if (current !== auth.password) throw new ValidationError('A senha atual está incorreta.');
     if (next.length < 8) throw new ValidationError('A nova senha precisa ter pelo menos 8 caracteres.');
     await AsyncStorage.setItem(AUTH_KEY, JSON.stringify({ ...auth, password: next }));
-  }, []);
+  }, [session]);
 
   const resetPassword = useCallback(async (phone: string) => {
     await new Promise((r) => setTimeout(r, 300));
@@ -258,40 +443,44 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const next = { ...d, appointments: [...d.appointments, apt] };
       dbRef.current = next;
       setDb(next);
+      push(() => remote.saveAppointment(apt));
       return apt;
     },
-    [tenantId],
+    [tenantId, push],
+  );
+
+  /** Troca um agendamento na memória e no servidor. */
+  const replaceAppointment = useCallback(
+    (updated: Appointment) => {
+      const d = dbRef.current;
+      const next = { ...d, appointments: d.appointments.map((a) => (a.id === updated.id ? updated : a)) };
+      dbRef.current = next;
+      setDb(next);
+      push(() => remote.saveAppointment(updated));
+    },
+    [push],
   );
 
   const setAppointmentStatus = useCallback(
     (id: string, status: AppointmentStatus, payment?: PaymentInput) => {
-      setDb((d) => ({
-        ...d,
-        appointments: d.appointments.map((a) => {
-          if (a.id !== id || a.tenantId !== tenantId) return a;
-          if (!nextStatuses[a.status].includes(status)) return a;
-          const now = new Date().toISOString();
-          const paid = status === 'completed' && payment ? { paidInCents: Math.max(0, Math.round(payment.paidInCents)), paymentMethod: payment.paymentMethod, paidAt: now } : {};
-          return { ...a, ...paid, status, updatedAt: now, history: [...(a.history ?? []), { at: now, from: a.status, to: status }] };
-        }),
-      }));
+      const a = dbRef.current.appointments.find((x) => x.id === id && x.tenantId === tenantId);
+      if (!a || !nextStatuses[a.status].includes(status)) return;
+      const now = new Date().toISOString();
+      const paid = status === 'completed' && payment ? { paidInCents: Math.max(0, Math.round(payment.paidInCents)), paymentMethod: payment.paymentMethod, paidAt: now } : {};
+      replaceAppointment({ ...a, ...paid, status, updatedAt: now, history: [...(a.history ?? []), { at: now, from: a.status, to: status }] });
     },
-    [tenantId],
+    [tenantId, replaceAppointment],
   );
 
   const setPayment = useCallback(
     (id: string, payment: PaymentInput) => {
       if (!Number.isInteger(payment.paidInCents) || payment.paidInCents < 0) throw new ValidationError('Valor inválido.');
-      setDb((d) => ({
-        ...d,
-        appointments: d.appointments.map((a) =>
-          a.id === id && a.tenantId === tenantId && a.status === 'completed'
-            ? { ...a, paidInCents: payment.paidInCents, paymentMethod: payment.paymentMethod, paidAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
-            : a,
-        ),
-      }));
+      const a = dbRef.current.appointments.find((x) => x.id === id && x.tenantId === tenantId);
+      if (!a || a.status !== 'completed') return;
+      const now = new Date().toISOString();
+      replaceAppointment({ ...a, paidInCents: payment.paidInCents, paymentMethod: payment.paymentMethod, paidAt: now, updatedAt: now });
     },
-    [tenantId],
+    [tenantId, replaceAppointment],
   );
 
   const addBlock = useCallback(
@@ -305,14 +494,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const next = { ...d, blocks: [...d.blocks, block] };
       dbRef.current = next;
       setDb(next);
+      push(() => remote.insertBlock(block));
       return block;
     },
-    [tenantId],
+    [tenantId, push],
   );
 
   const removeBlock = useCallback(
-    (id: string) => setDb((d) => ({ ...d, blocks: d.blocks.filter((b) => !(b.id === id && b.tenantId === tenantId)) })),
-    [tenantId],
+    (id: string) => {
+      setDb((d) => ({ ...d, blocks: d.blocks.filter((b) => !(b.id === id && b.tenantId === tenantId)) }));
+      push(() => remote.deleteBlock(id));
+    },
+    [tenantId, push],
   );
 
   const saveExpense = useCallback(
@@ -335,14 +528,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const next = { ...d, expenses };
       dbRef.current = next;
       setDb(next);
+      push(() => remote.saveExpenseRow(saved));
       return saved;
     },
-    [tenantId],
+    [tenantId, push],
   );
 
   const removeExpense = useCallback(
-    (id: string) => setDb((d) => ({ ...d, expenses: d.expenses.filter((e) => !(e.id === id && e.tenantId === tenantId)) })),
-    [tenantId],
+    (id: string) => {
+      setDb((d) => ({ ...d, expenses: d.expenses.filter((e) => !(e.id === id && e.tenantId === tenantId)) }));
+      push(() => remote.deleteExpense(id));
+    },
+    [tenantId, push],
   );
 
   const findClientByPhone = useCallback(
@@ -359,9 +556,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const next = { ...dbRef.current, clients: [...dbRef.current.clients, client] };
       dbRef.current = next;
       setDb(next);
+      push(() => remote.saveClient(client, !!client.sensitivities));
       return client;
     },
-    [findClientByPhone, tenantId],
+    [findClientByPhone, tenantId, push],
   );
 
   const updateClient: DbContextValue['updateClient'] = useCallback(
@@ -377,19 +575,23 @@ export function DataProvider({ children }: { children: ReactNode }) {
       };
       dbRef.current = next;
       setDb(next);
+      push(() => remote.saveClient(updated, (current.sensitivities ?? '') !== (updated.sensitivities ?? '')));
       return updated;
     },
-    [tenantId],
+    [tenantId, push],
   );
 
   const setClientActive = useCallback(
     (id: string, active: boolean) => {
-      setDb((d) => ({
-        ...d,
-        clients: d.clients.map((c) => (c.id === id && c.tenantId === tenantId ? { ...c, active, updatedAt: new Date().toISOString() } : c)),
-      }));
+      const current = dbRef.current.clients.find((c) => c.id === id && c.tenantId === tenantId);
+      if (!current) return;
+      const updated = { ...current, active, updatedAt: new Date().toISOString() };
+      const next = { ...dbRef.current, clients: dbRef.current.clients.map((c) => (c.id === id ? updated : c)) };
+      dbRef.current = next;
+      setDb(next);
+      push(() => remote.saveClient(updated, false));
     },
-    [tenantId],
+    [tenantId, push],
   );
 
   const saveService: DbContextValue['saveService'] = useCallback(
@@ -411,9 +613,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const next = { ...d, services };
       dbRef.current = next;
       setDb(next);
+      push(() => remote.saveServiceRow(saved));
       return saved;
     },
-    [tenantId],
+    [tenantId, push],
   );
 
   const saveProfessional = useCallback(
@@ -437,10 +640,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const next = { ...d, professionals, appointments };
       dbRef.current = next;
       setDb(next);
+      push(() => remote.saveProfessionalRow(saved));
       return saved;
     },
-    [tenantId],
+    [tenantId, push],
   );
+
+  const clearSyncError = useCallback(() => setSyncError(null), []);
 
   const settings = useMemo(() => db.settings.find((x) => x.tenantId === tenantId) ?? defaultSettings(tenantId), [db.settings, tenantId]);
 
@@ -453,14 +659,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const updateSettings = useCallback(
     (patch: SettingsInput) => {
-      setDb((d) => {
-        const current = d.settings.find((x) => x.tenantId === tenantId) ?? defaultSettings(tenantId);
-        const next = { ...current, ...patch, tenantId, updatedAt: new Date().toISOString() };
-        const others = d.settings.filter((x) => x.tenantId !== tenantId);
-        return { ...d, settings: [...others, next] };
+      const d = dbRef.current;
+      const current = d.settings.find((x) => x.tenantId === tenantId) ?? defaultSettings(tenantId);
+      const updated = { ...current, ...patch, tenantId, updatedAt: new Date().toISOString() };
+      const next = { ...d, settings: [...d.settings.filter((x) => x.tenantId !== tenantId), updated] };
+      dbRef.current = next;
+      setDb(next);
+      const userId = cloudRef.current?.userId;
+      if (!userId) return;
+      push(async () => {
+        const url = await remote.saveSettings(updated, userId, { logo: 'logoUri' in patch, ownerName: 'ownerName' in patch });
+        // Troca a logo em base64 pelo endereço do arquivo no servidor.
+        if (url !== null) setDb((x) => ({ ...x, settings: x.settings.map((st) => (st.tenantId === tenantId ? { ...st, logoUri: url } : st)) }));
       });
     },
-    [tenantId],
+    [tenantId, push],
   );
 
   const resetDemo = useCallback(() => {
@@ -475,6 +688,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
     session,
     signIn,
     signOut,
+    cloud,
+    signInEmail,
+    signUp,
+    createMyStore,
+    requestPasswordReset,
+    confirmPasswordReset,
+    syncError,
+    clearSyncError,
+    refresh,
     db,
     scoped,
     checkAvailability,
@@ -497,7 +719,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     settings,
     updateSettings,
     resetDemo,
-  }), [ready, session, signIn, signOut, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveExpense, removeExpense, changePassword, resetPassword, findClientByPhone, createClient, updateClient, setClientActive, saveService, saveProfessional, bookableProfessionals, settings, updateSettings, resetDemo]);
+  }), [ready, session, signIn, signOut, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveExpense, removeExpense, changePassword, resetPassword, findClientByPhone, createClient, updateClient, setClientActive, saveService, saveProfessional, bookableProfessionals, settings, updateSettings, resetDemo]);
 
   return <DbContext.Provider value={value}>{children}</DbContext.Provider>;
 }

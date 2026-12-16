@@ -11,7 +11,7 @@ App de agenda e gestão para studio de extensão de cílios. Um só código em *
 
 ## O que já tem
 
-- **Login** com telefone e senha (conta demo, sem servidor ainda).
+- **Login**: *Minha conta* (e-mail e senha no Supabase, com criação da loja no primeiro acesso e recuperação de senha por código) ou *Demonstração* (telefone e senha, dados fictícios no aparelho).
 - **Início**: indicadores do dia, agenda de hoje, alertas (sinais pendentes, aguardando confirmação) e atalhos.
 - **Agenda**: dia a dia, por profissional, filtros de status e **intervalos livres** (toque para marcar).
 - **Novo agendamento**: só mostra horários livres, contando o **tempo de preparo**; bloqueia conflito; sinal; origem.
@@ -30,7 +30,7 @@ App de agenda e gestão para studio de extensão de cílios. Um só código em *
 - **Recuperar senha**: no login (nesta versão volta para a senha inicial; com o Supabase será por código).
 - Os dados ficam **salvos no aparelho** (AsyncStorage / localStorage no navegador). Em "Mais" dá para restaurar os dados de exemplo.
 
-Em breve: fotos/anamnese, login real com Supabase.
+Em breve: fotos/anamnese.
 
 ## Banco de dados (Supabase)
 

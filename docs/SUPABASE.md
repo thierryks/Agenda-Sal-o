@@ -54,9 +54,22 @@ O esquema foi testado num Postgres 16. A migração e o seed rodam sem erro. Um 
 
 Com a CLI do Supabase, os passos 2 e 3 viram `supabase link` e depois `supabase db push`. Para testar localmente, use `supabase db reset`, que aplica a migração e o seed.
 
-## Próximo passo no app
+## App ligado ao Supabase
 
-1. Instalar o cliente: `npx expo install @supabase/supabase-js`.
-2. Criar o arquivo `.env` com `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY`. A chave anon pode ficar no app, porque quem protege os dados é o RLS. Não coloque a chave `service_role` no app.
-3. Trocar o login de demonstração pelo `supabase.auth`.
-4. Fazer `src/data/store.tsx` ler e gravar no Supabase usando os mappers. As telas não precisam mudar, porque todas já usam `useDb()`.
+O app já usa o projeto `kernfuritiforopstyuv` (endereço e chave pública em `src/data/supabase/config.ts`; dá para trocar com `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY`).
+
+- **Minha conta** (tela de login): entrar, criar conta e recuperar a senha com e-mail. No primeiro acesso o app pede o nome da loja e chama `create_tenant`.
+- Tudo o que a pessoa faz é salvo na hora no servidor (`src/data/supabase/remote.ts`). Se o servidor recusar (por exemplo, outro aparelho ocupou o horário), aparece um aviso no topo e o app recarrega os dados do servidor.
+- O app guarda uma cópia no aparelho para abrir rápido; os dados de verdade são os do servidor.
+- **Demonstração** continua funcionando sem servidor, com os dados fictícios.
+
+### Ajustes no painel do Supabase
+
+1. **Recuperar senha por código:** em *Authentication > Email Templates > Reset password*, coloque o código no texto do e-mail, por exemplo: `Seu código para criar uma nova senha: {{ .Token }}`. O app pede esse código (6 dígitos).
+2. **Confirmação de e-mail:** por padrão o Supabase manda um link para confirmar a conta antes do primeiro acesso. Para testar mais rápido, dá para desligar em *Authentication > Sign In / Providers > Email > Confirm email*.
+3. **URL do site:** em *Authentication > URL Configuration*, coloque o endereço onde o app web vai ficar publicado (o link de confirmação volta para lá).
+
+## Próximos passos
+
+- Planos e acesso por loja, convite para profissionais da equipe entrarem com a própria conta.
+- Sincronizar em tempo real entre aparelhos (Supabase Realtime) em vez de só ao abrir e ao salvar.

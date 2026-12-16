@@ -13,7 +13,7 @@ import { Brand, Icon, Screen, StatusBadge, Text } from './ui';
 /** Tela de aba: barra com a marca no topo e conteúdo rolável. */
 export function TabScreen({ children, overlay }: { children: ReactNode; overlay?: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const { settings } = useDb();
+  const { settings, syncError, clearSyncError } = useDb();
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ paddingTop: insets.top, backgroundColor: colors.background, borderBottomWidth: 1, borderBottomColor: colors.line }}>
@@ -28,6 +28,13 @@ export function TabScreen({ children, overlay }: { children: ReactNode; overlay?
           </Pressable>
         </View>
       </View>
+      {syncError ? (
+        <Pressable onPress={clearSyncError} accessibilityRole="button" accessibilityLabel={`${syncError} Toque para fechar.`} style={{ backgroundColor: colors.claySoft, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+          <Icon name="cloud-off" size={16} color={colors.clay} />
+          <Text variant="small" style={{ flex: 1, color: colors.ink }}>{syncError}</Text>
+          <Icon name="x" size={16} color={colors.clay} />
+        </Pressable>
+      ) : null}
       <Screen padBottom={overlay ? 96 : 32}>{children}</Screen>
       {overlay}
     </View>
