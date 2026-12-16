@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -9,6 +8,7 @@ import { duration, money, normalizeText } from '@/lib/format';
 import { categoryLabel } from '@/lib/rules';
 import { colors, fs } from '@/lib/theme';
 import type { Service } from '@/lib/types';
+import { openScreen } from '@/lib/nav';
 
 type F = 'active' | 'inactive' | 'all';
 const match = (s: Service, f: F) => f === 'all' || (f === 'active' ? s.active : !s.active);
@@ -17,14 +17,14 @@ export default function ServicesScreen() {
   const { scoped } = useDb();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<F>('active');
-  const open = (id: string) => router.push({ pathname: '/servico/[id]', params: { id } });
+  const openItem = (id: string) => openScreen({ pathname: '/servico/[id]', params: { id } });
 
   const nq = normalizeText(q);
   const searched = scoped.services.filter((s) => !nq || normalizeText(s.name).includes(nq) || normalizeText(categoryLabel[s.category]).includes(nq));
   const list = searched.filter((s) => match(s, filter));
 
   return (
-    <TabScreen overlay={<Fab label="Novo serviço" onPress={() => open('novo')} />}>
+    <TabScreen overlay={<Fab label="Novo serviço" onPress={() => openItem('novo')} />}>
       <PageHeader title="Serviços" description="Preço, duração e tempo de preparo de cada técnica. O preparo também bloqueia a agenda." />
       <SearchInput value={q} onChangeText={setQ} placeholder="Buscar por nome ou categoria" />
       <ChipGroup
@@ -33,11 +33,11 @@ export default function ServicesScreen() {
         onChange={setFilter}
       />
       {list.length === 0 ? (
-        <EmptyState icon="scissors" title={q ? 'Nenhum serviço encontrado' : 'Nenhum serviço neste filtro'} description={q ? 'Tente outro nome ou categoria.' : 'Cadastre um serviço para usar na agenda.'} action={<Button label="Novo serviço" icon="plus" variant="secondary" onPress={() => open('novo')} />} />
+        <EmptyState icon="scissors" title={q ? 'Nenhum serviço encontrado' : 'Nenhum serviço neste filtro'} description={q ? 'Tente outro nome ou categoria.' : 'Cadastre um serviço para usar na agenda.'} action={<Button label="Novo serviço" icon="plus" variant="secondary" onPress={() => openItem('novo')} />} />
       ) : (
         <View style={{ gap: 10 }}>
           {list.map((s) => (
-            <Pressable key={s.id} onPress={() => open(s.id)} accessibilityLabel={`Editar ${s.name}`} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+            <Pressable key={s.id} onPress={() => openItem(s.id)} accessibilityLabel={`Editar ${s.name}`} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
               <Card style={[{ gap: 8 }, !s.active && { borderStyle: 'dashed', borderColor: colors.sandStrong, shadowOpacity: 0, elevation: 0 }]}>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <View style={{ flex: 1 }}>

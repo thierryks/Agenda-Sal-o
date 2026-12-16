@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -9,6 +8,7 @@ import { useDb } from '@/data/store';
 import { dateKeyOf, mediumDate, money, todayKey } from '@/lib/format';
 import { expenseCategoryLabel, financeSummary, paymentMethodLabel, periodFor, periodLabel, type PeriodPreset } from '@/lib/rules';
 import { colors, fonts, fs } from '@/lib/theme';
+import { openScreen } from '@/lib/nav';
 
 const PRESETS: PeriodPreset[] = ['today', 'week', 'month', 'last_month', '90d'];
 type EntryFilter = 'all' | 'income' | 'expense';
@@ -55,7 +55,7 @@ export default function FinanceScreen() {
       </Card>
 
       <Card style={{ gap: 12 }}>
-        <CardHeader title="Despesas por categoria" right={<Button label="Nova despesa" icon="plus" size="sm" variant="link" onPress={() => router.push({ pathname: '/financeiro/despesa/[id]', params: { id: 'novo' } })} />} />
+        <CardHeader title="Despesas por categoria" right={<Button label="Nova despesa" icon="plus" size="sm" variant="link" onPress={() => openScreen({ pathname: '/financeiro/despesa/[id]', params: { id: 'novo' } })} />} />
         <BarList items={f.byCategory.map(([k, v]) => [expenseCategoryLabel[k], v])} format={money} empty="Nenhuma despesa no período." color={colors.clay} />
       </Card>
 
@@ -79,7 +79,7 @@ export default function FinanceScreen() {
               return (
                 <Pressable
                   key={e.id}
-                  onPress={() => (e.appointmentId ? openAppointment(e.appointmentId) : e.expenseId ? router.push({ pathname: '/financeiro/despesa/[id]', params: { id: e.expenseId } }) : undefined)}
+                  onPress={() => (e.appointmentId ? openAppointment(e.appointmentId) : e.expenseId ? openScreen({ pathname: '/financeiro/despesa/[id]', params: { id: e.expenseId } }) : undefined)}
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: i > 0 ? 1 : 0, borderTopColor: colors.line, opacity: pressed ? 0.7 : 1 })}
                 >
                   <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: out ? colors.claySoft : colors.sageSoft }}>

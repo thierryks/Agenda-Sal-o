@@ -4,11 +4,13 @@ import { Montserrat_400Regular, Montserrat_500Medium, Montserrat_600SemiBold, Mo
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef } from 'react';
 import { ActivityIndicator, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Logo } from '@/components/ui';
 import { DataProvider, useDb } from '@/data/store';
+import { restoreSettings, takePendingReopen } from '@/lib/nav';
 import { applySchedule } from '@/lib/rules';
 import { applyTheme, colors, fonts, fs } from '@/lib/theme';
 
@@ -36,6 +38,14 @@ function RootStack() {
     settings.maintenanceToDays,
     settings.newClientDays,
   ].join('|');
+  // Depois que o app é redesenhado (nova chave), reabre a tela de configurações que pediu.
+  const firstKey = useRef(themeKey);
+  useEffect(() => {
+    if (firstKey.current === themeKey) return;
+    firstKey.current = themeKey;
+    const p = takePendingReopen();
+    if (p) restoreSettings(p.sub);
+  }, [themeKey]);
   applyTheme({ paletteId: settings.paletteId, customPrimary: settings.customPrimary, customAccent: settings.customAccent, customText: settings.customText, dark, textScale: settings.textScale });
   applySchedule(settings);
   if (!ready) {
@@ -62,6 +72,7 @@ function RootStack() {
           contentStyle: { backgroundColor: colors.background },
         }}
       >
+        <Stack.Screen name="nova-senha" options={{ headerShown: false, title: 'Nova senha' }} />
         <Stack.Protected guard={!session}>
           <Stack.Screen name="login" options={{ headerShown: false, title: 'Entrar' }} />
         </Stack.Protected>
@@ -70,24 +81,24 @@ function RootStack() {
         </Stack.Protected>
         <Stack.Protected guard={loggedIn}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Início' }} />
-          <Stack.Screen name="agendamento/novo" options={{ title: 'Novo agendamento', presentation: 'modal' }} />
-          <Stack.Screen name="agendamento/[id]" options={{ title: 'Agendamento' }} />
-          <Stack.Screen name="cliente/novo" options={{ title: 'Nova cliente', presentation: 'modal' }} />
-          <Stack.Screen name="cliente/[id]" options={{ title: 'Cliente' }} />
-          <Stack.Screen name="cliente/editar/[id]" options={{ title: 'Editar cliente', presentation: 'modal' }} />
-          <Stack.Screen name="servico/[id]" options={{ title: 'Serviço', presentation: 'modal' }} />
-          <Stack.Screen name="configuracoes/index" options={{ title: 'Configurações' }} />
-          <Stack.Screen name="configuracoes/perfil" options={{ title: 'Perfil e loja' }} />
-          <Stack.Screen name="configuracoes/aparencia" options={{ title: 'Aparência' }} />
-          <Stack.Screen name="configuracoes/equipe" options={{ title: 'Equipe' }} />
-          <Stack.Screen name="configuracoes/profissional/[id]" options={{ title: 'Profissional', presentation: 'modal' }} />
-          <Stack.Screen name="configuracoes/agenda" options={{ title: 'Agenda' }} />
-          <Stack.Screen name="configuracoes/seguranca" options={{ title: 'Conta e segurança' }} />
-          <Stack.Screen name="bloqueios/index" options={{ title: 'Bloqueios de horário' }} />
-          <Stack.Screen name="bloqueios/novo" options={{ title: 'Bloquear horário', presentation: 'modal' }} />
-          <Stack.Screen name="financeiro/index" options={{ title: 'Financeiro' }} />
-          <Stack.Screen name="financeiro/despesa/[id]" options={{ title: 'Despesa', presentation: 'modal' }} />
-          <Stack.Screen name="relatorios" options={{ title: 'Relatórios' }} />
+          <Stack.Screen name="agendamento/novo" dangerouslySingular options={{ title: 'Novo agendamento', presentation: 'modal' }} />
+          <Stack.Screen name="agendamento/[id]" dangerouslySingular={(_n, params) => String(params.id ?? "")} options={{ title: 'Agendamento' }} />
+          <Stack.Screen name="cliente/novo" dangerouslySingular options={{ title: 'Nova cliente', presentation: 'modal' }} />
+          <Stack.Screen name="cliente/[id]" dangerouslySingular={(_n, params) => String(params.id ?? "")} options={{ title: 'Cliente' }} />
+          <Stack.Screen name="cliente/editar/[id]" dangerouslySingular={(_n, params) => String(params.id ?? "")} options={{ title: 'Editar cliente', presentation: 'modal' }} />
+          <Stack.Screen name="servico/[id]" dangerouslySingular={(_n, params) => String(params.id ?? "")} options={{ title: 'Serviço', presentation: 'modal' }} />
+          <Stack.Screen name="configuracoes/index" dangerouslySingular options={{ title: 'Configurações' }} />
+          <Stack.Screen name="configuracoes/perfil" dangerouslySingular options={{ title: 'Perfil e loja' }} />
+          <Stack.Screen name="configuracoes/aparencia" dangerouslySingular options={{ title: 'Aparência' }} />
+          <Stack.Screen name="configuracoes/equipe" dangerouslySingular options={{ title: 'Equipe' }} />
+          <Stack.Screen name="configuracoes/profissional/[id]" dangerouslySingular={(_n, params) => String(params.id ?? "")} options={{ title: 'Profissional', presentation: 'modal' }} />
+          <Stack.Screen name="configuracoes/agenda" dangerouslySingular options={{ title: 'Agenda' }} />
+          <Stack.Screen name="configuracoes/seguranca" dangerouslySingular options={{ title: 'Conta e segurança' }} />
+          <Stack.Screen name="bloqueios/index" dangerouslySingular options={{ title: 'Bloqueios de horário' }} />
+          <Stack.Screen name="bloqueios/novo" dangerouslySingular options={{ title: 'Bloquear horário', presentation: 'modal' }} />
+          <Stack.Screen name="financeiro/index" dangerouslySingular options={{ title: 'Financeiro' }} />
+          <Stack.Screen name="financeiro/despesa/[id]" dangerouslySingular={(_n, params) => String(params.id ?? "")} options={{ title: 'Despesa', presentation: 'modal' }} />
+          <Stack.Screen name="relatorios" dangerouslySingular options={{ title: 'Relatórios' }} />
         </Stack.Protected>
       </Stack>
     </>

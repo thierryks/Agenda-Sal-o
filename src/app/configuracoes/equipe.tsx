@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
 import { Badge, Button, Card, ChipGroup, Field, Icon, Screen, Text } from '@/components/ui';
@@ -6,12 +5,13 @@ import { useDb } from '@/data/store';
 import { specialtyLabel } from '@/lib/rules';
 import { colors } from '@/lib/theme';
 import type { TeamMode } from '@/lib/types';
+import { openScreen } from '@/lib/nav';
 
 export default function TeamSettings() {
   const { settings, updateSettings, scoped, bookableProfessionals } = useDb();
   const solo = settings.teamMode === 'solo';
   const main = bookableProfessionals[0];
-  const open = (id: string) => router.push({ pathname: '/configuracoes/profissional/[id]', params: { id } });
+  const openItem = (id: string) => openScreen({ pathname: '/configuracoes/profissional/[id]', params: { id } });
 
   return (
     <Screen padBottom={48}>
@@ -29,14 +29,14 @@ export default function TeamSettings() {
 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 }}>
         <Text variant="heading">{solo ? 'Quem atende' : 'Profissionais'}</Text>
-        <Button label="Adicionar" icon="user-plus" size="sm" onPress={() => open('novo')} />
+        <Button label="Adicionar" icon="user-plus" size="sm" onPress={() => openItem('novo')} />
       </View>
 
       <View style={{ gap: 10 }}>
         {scoped.professionals.map((p) => {
           const isMain = solo && main?.id === p.id;
           return (
-            <Pressable key={p.id} onPress={() => open(p.id)} accessibilityRole="button" accessibilityLabel={`Editar ${p.name}`} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+            <Pressable key={p.id} onPress={() => openItem(p.id)} accessibilityRole="button" accessibilityLabel={`Editar ${p.name}`} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
               <Card style={[{ gap: 8, padding: 14 }, !p.active && { borderStyle: 'dashed', shadowOpacity: 0, elevation: 0 }]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: p.color }} />

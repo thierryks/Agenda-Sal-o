@@ -1,6 +1,8 @@
 // Camada de dados local. Guarda tudo no aparelho (AsyncStorage: localStorage no navegador).
 // A interface (useDb) foi pensada para trocar depois por um backend sem mexer nas telas.
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Linking from 'expo-linking';
+import { Platform } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { newId } from '@/lib/format';
@@ -117,6 +119,26 @@ async function readAuth(): Promise<{ phone: string; password: string }> {
   return { phone: DEMO_LOGIN.phone, password: DEMO_LOGIN.password };
 }
 
+/** Para onde o link do e-mail de nova senha volta: a página web ou o app (lmbeauty://). */
+function recoveryRedirectUrl(): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') return `${window.location.origin}/nova-senha`;
+  return Linking.createURL('nova-senha');
+}
+
+/** Lê os parâmetros do link (depois do # ou do ?). */
+function linkParams(url: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const parts = [url.split('#')[1] ?? '', (url.split('?')[1] ?? '').split('#')[0]];
+  for (const part of parts) {
+    for (const pair of part.split('&')) {
+      if (!pair) continue;
+      const [k, v = ''] = pair.split('=');
+      out[decodeURIComponent(k)] = decodeURIComponent(v.replace(/\+/g, ' '));
+    }
+  }
+  return out;
+}
+
 interface DbContextValue {
   ready: boolean;
   session: Session | null;
@@ -129,7 +151,12 @@ interface DbContextValue {
   /** Devolve 'confirm' quando o Supabase pede para confirmar o e-mail antes de entrar. */
   signUp(name: string, email: string, password: string): Promise<'ok' | 'confirm'>;
   createMyStore(storeName: string, ownerName: string): Promise<void>;
+  /** Manda o e-mail com o link para criar uma nova senha. */
   requestPasswordReset(email: string): Promise<void>;
+  /** Abre a sessão a partir do link do e-mail (tela "nova senha"). */
+  startRecoveryFromUrl(url: string): Promise<string>;
+  /** Grava a nova senha depois de abrir o link e entra na conta. */
+  finishRecovery(newPassword: string): Promise<void>;
   confirmPasswordReset(email: string, code: string, newPassword: string): Promise<void>;
   /** Último erro ao salvar no servidor (os dados são recarregados do servidor). */
   syncError: string | null;
@@ -355,8 +382,30 @@ export function DataProvider({ children }: { children: ReactNode }) {
   );
 
   const requestPasswordReset = useCallback(async (email: string) => {
-    authCheck(await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase()));
+    authCheck(await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: recoveryRedirectUrl() }));
   }, []);
+
+  const startRecoveryFromUrl = useCallback(async (url: string) => {
+    const params = linkParams(url);
+    if (params.error_description || params.error) throw new ValidationError(params.error_description || params.error || 'Link inválido.');
+    if (params.code) {
+      const { data } = authCheck(await supabase.auth.exchangeCodeForSession(params.code));
+      return data.user?.email ?? '';
+    }
+    if (!params.access_token || !params.refresh_token) throw new ValidationError('Este link não é válido ou já foi usado. Peça um novo em “Esqueci minha senha”.');
+    const { data } = authCheck(await supabase.auth.setSession({ access_token: params.access_token, refresh_token: params.refresh_token }));
+    return data.user?.email ?? '';
+  }, []);
+
+  const finishRecovery = useCallback(
+    async (newPassword: string) => {
+      if (newPassword.length < 8) throw new ValidationError('A nova senha precisa ter pelo menos 8 caracteres.');
+      const { data } = authCheck(await supabase.auth.updateUser({ password: newPassword }));
+      if (!data.user) throw new ValidationError('O link venceu. Peça um novo em “Esqueci minha senha”.');
+      await finishCloudLogin(data.user);
+    },
+    [finishCloudLogin],
+  );
 
   const confirmPasswordReset = useCallback(
     async (email: string, code: string, newPassword: string) => {
@@ -693,6 +742,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     signUp,
     createMyStore,
     requestPasswordReset,
+    startRecoveryFromUrl,
+    finishRecovery,
     confirmPasswordReset,
     syncError,
     clearSyncError,
@@ -719,7 +770,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     settings,
     updateSettings,
     resetDemo,
-  }), [ready, session, signIn, signOut, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveExpense, removeExpense, changePassword, resetPassword, findClientByPhone, createClient, updateClient, setClientActive, saveService, saveProfessional, bookableProfessionals, settings, updateSettings, resetDemo]);
+  }), [ready, session, signIn, signOut, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveExpense, removeExpense, changePassword, resetPassword, findClientByPhone, createClient, updateClient, setClientActive, saveService, saveProfessional, bookableProfessionals, settings, updateSettings, resetDemo]);
 
   return <DbContext.Provider value={value}>{children}</DbContext.Provider>;
 }

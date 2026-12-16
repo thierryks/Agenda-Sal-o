@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -6,6 +5,7 @@ import { TabScreen } from '@/components/shared';
 import { Button, Card, ConfirmDialog, Icon, Logo, PageHeader, Text, type IconName } from '@/components/ui';
 import { useDb } from '@/data/store';
 import { alpha, colors, fs } from '@/lib/theme';
+import { openScreen } from '@/lib/nav';
 
 const tools: { label: string; icon: IconName; description: string; href: '/financeiro' | '/relatorios' | '/bloqueios' | '/configuracoes/equipe' | '/configuracoes/agenda' }[] = [
   { label: 'Financeiro', icon: 'dollar-sign', description: 'Entradas, despesas, sinais e formas de pagamento.', href: '/financeiro' },
@@ -22,7 +22,7 @@ export default function MoreScreen() {
   return (
     <TabScreen>
       <PageHeader title="Mais" />
-      <Pressable onPress={() => router.push('/configuracoes')} accessibilityRole="button" accessibilityLabel="Abrir configurações">
+      <Pressable onPress={() => openScreen('/configuracoes')} accessibilityRole="button" accessibilityLabel="Abrir configurações">
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Logo size={48} />
           <View style={{ flex: 1 }}>
@@ -32,12 +32,12 @@ export default function MoreScreen() {
           <Icon name="chevron-right" />
         </Card>
       </Pressable>
-      <Button label="Configurações" icon="settings" variant="secondary" onPress={() => router.push('/configuracoes')} />
+      <Button label="Configurações" icon="settings" variant="secondary" onPress={() => openScreen('/configuracoes')} />
 
       <View style={{ gap: 10 }}>
         <Text variant="heading">Gestão</Text>
         {tools.map((t) => (
-          <Pressable key={t.label} onPress={() => router.push(t.href)} accessibilityRole="button" accessibilityLabel={t.label} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+          <Pressable key={t.label} onPress={() => openScreen(t.href)} accessibilityRole="button" accessibilityLabel={t.label} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
             <Card style={{ flexDirection: 'row', gap: 12, alignItems: 'center', padding: 14 }}>
               <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.sand, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name={t.icon} color={colors.goldInk} />

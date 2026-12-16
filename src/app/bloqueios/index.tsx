@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -6,6 +5,7 @@ import { Button, Card, ConfirmDialog, EmptyState, IconButton, Screen, Text } fro
 import { useDb, useNow } from '@/data/store';
 import { capitalize, dateKeyOf, mediumDate, time } from '@/lib/format';
 import type { TimeBlock } from '@/lib/types';
+import { goTab, openScreen } from '@/lib/nav';
 
 export default function BlocksList() {
   const { scoped, settings, removeBlock } = useDb();
@@ -25,7 +25,7 @@ export default function BlocksList() {
 
   return (
     <Screen>
-      <Button label="Bloquear novo horário" icon="slash" onPress={() => router.push('/bloqueios/novo')} />
+      <Button label="Bloquear novo horário" icon="slash" onPress={() => openScreen('/bloqueios/novo')} />
       {upcoming.length === 0 ? (
         <EmptyState icon="calendar" title="Nenhum bloqueio marcado" description="Bloqueie folgas, almoço, cursos ou imprevistos para ninguém marcar nesses horários." />
       ) : (
@@ -42,7 +42,7 @@ export default function BlocksList() {
           ))}
         </View>
       )}
-      <Button label="Ver na agenda" variant="link" onPress={() => router.navigate('/agenda')} />
+      <Button label="Ver na agenda" variant="link" onPress={() => goTab('/agenda')} />
       <ConfirmDialog
         visible={removing !== null}
         title="Liberar este horário?"

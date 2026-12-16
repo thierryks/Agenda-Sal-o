@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -10,6 +10,7 @@ import { formatPhone, normalizeText, shortDate, time } from '@/lib/format';
 import { clientOverviews, matchesClientFilter, type ClientFilter } from '@/lib/rules';
 import { colors } from '@/lib/theme';
 import type { Client } from '@/lib/types';
+import { openScreen } from '@/lib/nav';
 
 const URL_FILTER: Record<string, ClientFilter> = { ativas: 'active', inativas: 'inactive', novas: 'new', manutencao: 'maintenance_due' };
 const PAGE = 20;
@@ -51,7 +52,7 @@ export default function ClientsScreen() {
   ];
 
   return (
-    <TabScreen overlay={<Fab label="Nova cliente" onPress={() => router.push('/cliente/novo')} />}>
+    <TabScreen overlay={<Fab label="Nova cliente" onPress={() => openScreen('/cliente/novo')} />}>
       <PageHeader title="Clientes" description="Busque por nome ou telefone. Clientes desativadas continuam no histórico." />
       <SearchInput value={query} onChangeText={(v) => { setQuery(v); setLimit(PAGE); }} placeholder="Buscar por nome ou telefone" />
       <ChipGroup options={filters.map((f) => ({ ...f, count: searched.filter((o) => matchesClientFilter(o, f.value)).length }))} value={filter} onChange={(v) => { setFilter(v); setLimit(PAGE); }} />
@@ -61,12 +62,12 @@ export default function ClientsScreen() {
           icon="users"
           title={query ? 'Nenhuma cliente encontrada' : 'Nenhuma cliente neste filtro'}
           description={query ? `Não achamos “${query}”. Confira a grafia ou busque pelo telefone.` : 'Escolha outro filtro ou cadastre uma nova cliente.'}
-          action={<Button label="Nova cliente" icon="user-plus" variant="secondary" onPress={() => router.push('/cliente/novo')} />}
+          action={<Button label="Nova cliente" icon="user-plus" variant="secondary" onPress={() => openScreen('/cliente/novo')} />}
         />
       ) : (
         <View style={{ gap: 10 }}>
           {list.slice(0, limit).map((o) => (
-            <Pressable key={o.client.id} onPress={() => router.push({ pathname: '/cliente/[id]', params: { id: o.client.id } })} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+            <Pressable key={o.client.id} onPress={() => openScreen({ pathname: '/cliente/[id]', params: { id: o.client.id } })} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
               <Card style={{ padding: 14, gap: 10 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
                   <View style={{ flex: 1 }}>

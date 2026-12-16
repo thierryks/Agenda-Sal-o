@@ -9,6 +9,7 @@ import { occupiesSchedule, signalState } from '@/lib/rules';
 import { colors, fonts, fs } from '@/lib/theme';
 import type { Appointment } from '@/lib/types';
 import { Brand, Icon, Screen, StatusBadge, Text } from './ui';
+import { openScreen } from '@/lib/nav';
 
 /** Tela de aba: barra com a marca no topo e conteúdo rolável. */
 export function TabScreen({ children, overlay }: { children: ReactNode; overlay?: ReactNode }) {
@@ -42,7 +43,7 @@ export function TabScreen({ children, overlay }: { children: ReactNode; overlay?
 }
 
 export function openAppointment(id: string) {
-  router.push({ pathname: '/agendamento/[id]', params: { id } });
+  openScreen({ pathname: '/agendamento/[id]', params: { id } });
 }
 
 export function AppointmentRow({ a, showDate, showProfessional }: { a: Appointment; showDate?: boolean; showProfessional?: boolean }) {

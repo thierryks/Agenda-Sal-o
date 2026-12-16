@@ -8,6 +8,7 @@ import { useDb, useNow } from '@/data/store';
 import { capitalize, dateKeyOf, greeting, longDate, mediumDate, money, time, todayKey } from '@/lib/format';
 import { dashboardSummary, financeSummary, periodFor } from '@/lib/rules';
 import { colors, fs } from '@/lib/theme';
+import { goTab, openScreen } from '@/lib/nav';
 
 // Cards de indicadores. Linhas fixas de 2 colunas (porcentagem + gap quebrava no Android).
 function Kpi({ label, value, hint, icon, attention, onPress }: { label: string; value: string | number; hint?: string; icon: IconName; attention?: boolean; onPress?: () => void }) {
@@ -84,16 +85,16 @@ export default function Dashboard() {
   ];
 
   const shortcuts: { label: string; icon: IconName; onPress?: () => void; note?: string }[] = [
-    { label: 'Novo agendamento', icon: 'calendar', onPress: () => router.push('/agendamento/novo') },
-    { label: 'Nova cliente', icon: 'user-plus', onPress: () => router.push('/cliente/novo') },
-    { label: 'Novo serviço', icon: 'scissors', onPress: () => router.push({ pathname: '/servico/[id]', params: { id: 'novo' } }) },
-    { label: 'Bloquear horário', icon: 'slash', onPress: () => router.push('/bloqueios/novo') },
-    { label: 'Financeiro', icon: 'dollar-sign', onPress: () => router.push('/financeiro') },
-    { label: 'Relatórios', icon: 'bar-chart-2', onPress: () => router.push('/relatorios') },
+    { label: 'Novo agendamento', icon: 'calendar', onPress: () => openScreen('/agendamento/novo') },
+    { label: 'Nova cliente', icon: 'user-plus', onPress: () => openScreen('/cliente/novo') },
+    { label: 'Novo serviço', icon: 'scissors', onPress: () => openScreen({ pathname: '/servico/[id]', params: { id: 'novo' } }) },
+    { label: 'Bloquear horário', icon: 'slash', onPress: () => openScreen('/bloqueios/novo') },
+    { label: 'Financeiro', icon: 'dollar-sign', onPress: () => openScreen('/financeiro') },
+    { label: 'Relatórios', icon: 'bar-chart-2', onPress: () => openScreen('/relatorios') },
   ];
 
   return (
-    <TabScreen overlay={<Fab label="Novo agendamento" onPress={() => router.push('/agendamento/novo')} />}>
+    <TabScreen overlay={<Fab label="Novo agendamento" onPress={() => openScreen('/agendamento/novo')} />}>
       <PageHeader title={`${greeting()}, ${firstName}`} description={capitalize(longDate(today))} />
 
       <View style={{ gap: 10 }}>
@@ -120,12 +121,12 @@ export default function Dashboard() {
         </KpiRow>
         <KpiRow>
           <Kpi label="Pagamentos pendentes" icon="alert-circle" value={s.pendingSignals.length} attention={s.pendingSignals.length > 0} hint={`Sinais em aberto: ${money(s.pendingSignalsInCents)}`} />
-          <Kpi label="Recebido este mês" icon="dollar-sign" value={money(monthIncome)} hint="Abrir financeiro" onPress={() => router.push('/financeiro')} />
+          <Kpi label="Recebido este mês" icon="dollar-sign" value={money(monthIncome)} hint="Abrir financeiro" onPress={() => openScreen('/financeiro')} />
         </KpiRow>
       </View>
 
       <Card>
-        <CardHeader title="Agenda de hoje" right={<Button label="Abrir agenda" variant="link" size="sm" onPress={() => router.navigate('/agenda')} />} />
+        <CardHeader title="Agenda de hoje" right={<Button label="Abrir agenda" variant="link" size="sm" onPress={() => goTab('/agenda')} />} />
         {s.today.length === 0 ? (
           <EmptyState icon="sun" title="Nenhum horário hoje" description="Aproveite para organizar a semana ou abrir novos horários." />
         ) : (

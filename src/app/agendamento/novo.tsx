@@ -10,6 +10,7 @@ import { addDays, capitalize, duration, longDate, money, time, todayKey, toIso }
 import { bookingSourceLabel, initialStatuses, isWorkingDay, slotTimes, statusMeta, studioSettings, timeToMinutes } from '@/lib/rules';
 import { colors, fonts, fs } from '@/lib/theme';
 import type { AppointmentStatus, BookingSource } from '@/lib/types';
+import { openScreen } from '@/lib/nav';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -91,7 +92,7 @@ export default function NewAppointment() {
     <Screen padBottom={48}>
       {formError ? <Banner title={formError.title}>{formError.detail}</Banner> : null}
 
-      <Field label="Cliente" error={errors.clientId} hint={<Button label="Cadastrar nova cliente" variant="link" size="sm" style={{ alignSelf: 'flex-start' }} onPress={() => router.push('/cliente/novo')} />}>
+      <Field label="Cliente" error={errors.clientId} hint={<Button label="Cadastrar nova cliente" variant="link" size="sm" style={{ alignSelf: 'flex-start' }} onPress={() => openScreen('/cliente/novo')} />}>
         <Select title="Escolha a cliente" placeholder="Escolha a cliente" value={clientId} onChange={setClientId} invalid={!!errors.clientId} options={clients.map((c) => ({ value: c.id, label: c.fullName }))} />
       </Field>
 

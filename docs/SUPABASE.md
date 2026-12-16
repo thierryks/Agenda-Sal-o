@@ -65,7 +65,11 @@ O app já usa o projeto `kernfuritiforopstyuv` (endereço e chave pública em `s
 
 ### Ajustes no painel do Supabase
 
-1. **Recuperar senha por código:** em *Authentication > Email Templates > Reset password*, coloque o código no texto do e-mail, por exemplo: `Seu código para criar uma nova senha: {{ .Token }}`. O app pede esse código (6 dígitos).
+1. **Recuperar senha pelo link:** o app usa o e-mail padrão do Supabase (não precisa mexer no modelo). Em *Authentication > URL Configuration > Redirect URLs*, adicione os endereços para onde o link volta:
+   - o endereço do app web seguido de `/nova-senha` (ex.: `https://seu-site.com/nova-senha`; para testar no computador, `http://localhost:8081/nova-senha`);
+   - `lmbeauty://nova-senha` (app instalado, APK);
+   - `exp://**` (Expo Go, durante os testes).
+   Se o endereço não estiver na lista, o link abre o "Site URL" e a troca de senha não aparece.
 2. **Confirmação de e-mail:** por padrão o Supabase manda um link para confirmar a conta antes do primeiro acesso. Para testar mais rápido, dá para desligar em *Authentication > Sign In / Providers > Email > Confirm email*.
 3. **URL do site:** em *Authentication > URL Configuration*, coloque o endereço onde o app web vai ficar publicado (o link de confirmação volta para lá).
 

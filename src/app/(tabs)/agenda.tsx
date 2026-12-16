@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -10,6 +9,7 @@ import { addDays, capitalize, dateKeyOf, hhmm, longDate, minutesOfDay, todayKey 
 import { agendaStatusFilters, blockRangeOnDay, blocksOnDay, freeGaps, isWorkingDay, matchesAgendaFilter, type AgendaStatusFilter } from '@/lib/rules';
 import { alpha, colors, fonts, fs } from '@/lib/theme';
 import type { Appointment, TimeBlock } from '@/lib/types';
+import { openScreen } from '@/lib/nav';
 
 type Item = { kind: 'apt'; a: Appointment; at: number } | { kind: 'free'; start: number; end: number; at: number } | { kind: 'block'; b: TimeBlock; start: number; end: number; at: number };
 
@@ -57,14 +57,14 @@ export default function AgendaScreen() {
   const profName = (id: string | null) => (id ? (scoped.professionals.find((p) => p.id === id)?.name ?? 'Profissional') : 'Todo o studio');
 
   const newBooking = (time?: string) =>
-    router.push({ pathname: '/agendamento/novo', params: { data: day, ...(time ? { hora: time } : {}), ...(prof !== 'all' ? { profissional: prof } : {}) } });
+    openScreen({ pathname: '/agendamento/novo', params: { data: day, ...(time ? { hora: time } : {}), ...(prof !== 'all' ? { profissional: prof } : {}) } });
 
   return (
     <TabScreen overlay={<Fab label="Novo agendamento" onPress={() => newBooking()} />}>
       <PageHeader
         title="Agenda"
         description={solo ? 'Horários do dia em ordem, com os intervalos livres.' : 'Horários do dia em ordem, com os intervalos livres da profissional escolhida.'}
-        right={<Button label="Bloquear" icon="slash" size="sm" variant="secondary" onPress={() => router.push({ pathname: '/bloqueios/novo', params: { data: day, ...(prof !== 'all' && !solo ? { profissional: prof } : {}) } })} />}
+        right={<Button label="Bloquear" icon="slash" size="sm" variant="secondary" onPress={() => openScreen({ pathname: '/bloqueios/novo', params: { data: day, ...(prof !== 'all' && !solo ? { profissional: prof } : {}) } })} />}
       />
 
       <View style={{ gap: 12 }}>

@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -9,6 +9,7 @@ import { capitalize, dateKeyOf, longDate, money, shortDate, time } from '@/lib/f
 import { bookingSourceLabel, nextStatuses, occupiesSchedule, paymentMethodLabel, signalState, statusActionLabel, statusMeta } from '@/lib/rules';
 import { alpha, colors, fs } from '@/lib/theme';
 import type { AppointmentStatus, PaymentMethod } from '@/lib/types';
+import { goTab, openScreen } from '@/lib/nav';
 
 const DESTRUCTIVE = new Set<AppointmentStatus>(['cancelled_by_client', 'cancelled_by_business', 'no_show', 'rescheduled']);
 
@@ -25,7 +26,7 @@ export default function AppointmentDetail() {
   if (!a) {
     return (
       <Screen>
-        <EmptyState icon="calendar" title="Agendamento não encontrado" action={<Button label="Voltar para a agenda" variant="secondary" onPress={() => router.navigate('/agenda')} />} />
+        <EmptyState icon="calendar" title="Agendamento não encontrado" action={<Button label="Voltar para a agenda" variant="secondary" onPress={() => goTab('/agenda')} />} />
       </Screen>
     );
   }
@@ -150,7 +151,7 @@ export default function AppointmentDetail() {
         </Card>
       </View>
 
-      <Button label="Ver perfil da cliente" icon="user" variant="secondary" onPress={() => router.push({ pathname: '/cliente/[id]', params: { id: a.clientId } })} />
+      <Button label="Ver perfil da cliente" icon="user" variant="secondary" onPress={() => openScreen({ pathname: '/cliente/[id]', params: { id: a.clientId } })} />
 
       <Sheet
         visible={payMode !== null}

@@ -91,8 +91,8 @@ function AccountLogin() {
       async () => {
         await requestPasswordReset(email);
         setPassword('');
-        go('reset');
-        setInfo('Se o e-mail tiver conta, chega um código em instantes. Veja também o spam.');
+        go('login');
+        setInfo('Enviamos um link para o seu e-mail. Abra o link neste aparelho para criar a nova senha. Se não chegar, veja o spam.');
       },
     );
   const submitReset = () =>
@@ -117,7 +117,7 @@ function AccountLogin() {
             : step === 'signup'
               ? 'Depois você cria a sua loja e já pode começar.'
               : step === 'forgot'
-                ? 'Vamos mandar um código para o seu e-mail.'
+                ? 'Vamos mandar um link para o seu e-mail para você criar uma nova senha.'
                 : `Digite o código enviado para ${email.trim()} e escolha a nova senha.`}
         </Text>
       </View>
@@ -169,7 +169,8 @@ function AccountLogin() {
         </>
       ) : step === 'forgot' ? (
         <>
-          <Button label={loading ? 'Enviando…' : 'Enviar código'} size="lg" onPress={submitForgot} loading={loading} />
+          <Button label={loading ? 'Enviando…' : 'Enviar link'} size="lg" onPress={submitForgot} loading={loading} />
+          <Button label="Já tenho um código" variant="link" size="sm" onPress={() => go('reset')} />
           <Button label="Voltar" variant="secondary" onPress={() => go('login')} />
         </>
       ) : (

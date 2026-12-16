@@ -1,4 +1,4 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 
@@ -9,6 +9,7 @@ import { useDb, useNow } from '@/data/store';
 import { dayMonth, formatPhone, shortDate, whatsappUrl } from '@/lib/format';
 import { clientOverviews, clientSourceLabel, occupiesSchedule, studioSettings } from '@/lib/rules';
 import { alpha, colors, fs } from '@/lib/theme';
+import { goTab, openScreen } from '@/lib/nav';
 
 type Tab = 'geral' | 'agendamentos' | 'historico' | 'observacoes';
 
@@ -26,7 +27,7 @@ export default function ClientProfile() {
   if (!client || !overview) {
     return (
       <Screen>
-        <EmptyState icon="user-x" title="Cliente não encontrada" description="Ela pode ter sido cadastrada em outra empresa ou o endereço está incorreto." action={<Button label="Voltar para clientes" variant="secondary" onPress={() => router.navigate('/clientes')} />} />
+        <EmptyState icon="user-x" title="Cliente não encontrada" description="Ela pode ter sido cadastrada em outra empresa ou o endereço está incorreto." action={<Button label="Voltar para clientes" variant="secondary" onPress={() => goTab('/clientes')} />} />
       </Screen>
     );
   }
@@ -67,8 +68,8 @@ export default function ClientProfile() {
       </View>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {client.active ? <Button label="Novo agendamento" icon="calendar" onPress={() => router.push({ pathname: '/agendamento/novo', params: { cliente: client.id } })} /> : null}
-        <Button label="Editar" icon="edit-2" variant="secondary" onPress={() => router.push({ pathname: '/cliente/editar/[id]', params: { id: client.id } })} />
+        {client.active ? <Button label="Novo agendamento" icon="calendar" onPress={() => openScreen({ pathname: '/agendamento/novo', params: { cliente: client.id } })} /> : null}
+        <Button label="Editar" icon="edit-2" variant="secondary" onPress={() => openScreen({ pathname: '/cliente/editar/[id]', params: { id: client.id } })} />
         <Button label={client.active ? 'Desativar' : 'Reativar'} icon={client.active ? 'user-x' : 'user-check'} variant="ghost" onPress={() => setConfirm(true)} />
       </View>
 

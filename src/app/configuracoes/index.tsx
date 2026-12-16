@@ -1,9 +1,9 @@
-import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
 import { Brand, Card, Icon, Screen, Text, type IconName } from '@/components/ui';
 import { useDb, useNow } from '@/data/store';
 import { colors } from '@/lib/theme';
+import { openScreen } from '@/lib/nav';
 
 const THEME_LABEL = { light: 'Claro', dark: 'Escuro', system: 'Automático' } as const;
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -34,7 +34,7 @@ export default function SettingsHome() {
       </Card>
       <View style={{ gap: 10 }}>
         {items.map((it) => (
-          <Pressable key={it.href} onPress={() => router.push(it.href)} accessibilityRole="button" accessibilityLabel={it.title} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+          <Pressable key={it.href} onPress={() => openScreen(it.href)} accessibilityRole="button" accessibilityLabel={it.title} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
             <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 }}>
               <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.sand, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name={it.icon} color={colors.goldInk} />
