@@ -15,7 +15,7 @@ const DESTRUCTIVE = new Set<AppointmentStatus>(['cancelled_by_client', 'cancelle
 
 export default function AppointmentDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { scoped, setAppointmentStatus, setPayment, settings } = useDb();
+  const { scoped, setAppointmentStatus, setPayment, settings, me } = useDb();
   const a = scoped.appointments.find((x) => x.id === id);
   const [confirm, setConfirm] = useState<AppointmentStatus | null>(null);
   // Folha de pagamento: 'complete' ao concluir, 'edit' para corrigir depois.
@@ -66,7 +66,7 @@ export default function AppointmentDetail() {
         <Text variant="caption" style={{ marginTop: 4 }}>{statusMeta[a.status].description}</Text>
       </View>
 
-      {next.length > 0 ? (
+      {next.length > 0 && me.canEditFor(a.professionalId) ? (
         <Card style={{ gap: 10 }}>
           <Text variant="heading">Atualizar atendimento</Text>
           {primary.map((s) => (
@@ -82,6 +82,9 @@ export default function AppointmentDetail() {
         </Card>
       ) : null}
 
+      {!me.canEditFor(a.professionalId) ? (
+        <Text variant="caption">Você pode ver este horário, mas só {a.professionalName} ou a dona do salão mudam o status.</Text>
+      ) : null}
       <Card>
         <InfoRow label="Profissional" value={a.professionalName} />
         <Divider />
@@ -110,7 +113,7 @@ export default function AppointmentDetail() {
                     {money(a.paidInCents ?? a.priceInCents)}
                     {a.paymentMethod ? ` · ${paymentMethodLabel[a.paymentMethod]}` : ''}
                   </Text>
-                  <Button label={a.paymentMethod ? 'Corrigir' : 'Registrar forma de pagamento'} variant="link" size="sm" onPress={() => openPayment('edit')} />
+                  {me.canEditFor(a.professionalId) ? <Button label={a.paymentMethod ? 'Corrigir' : 'Registrar forma de pagamento'} variant="link" size="sm" onPress={() => openPayment('edit')} /> : null}
                 </View>
               }
             />

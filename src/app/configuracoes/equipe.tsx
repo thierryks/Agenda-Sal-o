@@ -55,10 +55,11 @@ export default function TeamSettings() {
       {solo && scoped.professionals.filter((p) => p.active).length > 1 ? (
         <Text variant="caption">No modo “Só eu atendo”, os horários das outras profissionais continuam salvos, mas a agenda mostra só quem atende.</Text>
       ) : null}
-      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-        <Icon name="info" size={15} color={colors.muted} />
-        <Text variant="caption" style={{ flex: 1 }}>Login próprio para cada pessoa da equipe chega junto com o Supabase.</Text>
-      </View>
+      <Pressable onPress={() => openScreen('/configuracoes/acessos')} accessibilityRole="button" style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+        <Icon name="shield" size={15} color={colors.goldInk} />
+        <Text variant="small" style={{ flex: 1, color: colors.goldInk }}>Login próprio e permissões de cada pessoa: Acessos e permissões</Text>
+        <Icon name="chevron-right" size={15} />
+      </Pressable>
     </Screen>
   );
 }

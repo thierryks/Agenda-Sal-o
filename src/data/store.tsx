@@ -7,7 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 
 import { newId } from '@/lib/format';
 import { endAtFor, findBlockConflicts, findConflicts, nextStatuses, sortByStart } from '@/lib/rules';
-import type { Appointment, AppointmentStatus, BookingSource, Client, DbState, Expense, PaymentMethod, Professional, Service, StoreSettings, TimeBlock } from '@/lib/types';
+import type { ActivationCode, AdminTenant, AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, DbState, Expense, FinanceAccess, Invite, Member, PaymentMethod, PlanId, Professional, Service, StoreSettings, TimeBlock } from '@/lib/types';
 import { createSeed, DB_VERSION, defaultSettings, TENANT_ID } from './seed';
 import { supabase } from './supabase/client';
 import * as remote from './supabase/remote';
@@ -42,6 +42,8 @@ export interface Session {
   email?: string;
   /** Conta criada, mas ainda sem loja (falta o passo "Criar sua loja"). */
   needsStore?: boolean;
+  /** Dono do sistema: gera códigos de ativação no painel do administrador. */
+  isAdmin?: boolean;
 }
 
 /** Traduz as mensagens do Supabase para algo que a pessoa entenda. */
@@ -106,6 +108,14 @@ function migrate(raw: any): DbState | null {
     };
   }
   if (d.version === 3) d = { ...d, version: 4, blocks: [], expenses: [] };
+  if (d.version === 4) {
+    d = {
+      ...d,
+      version: 5,
+      settings: d.settings.map((x: Omit<StoreSettings, 'onboardingDone'>) => ({ onboardingDone: true, ...x })),
+      tenants: d.tenants.map((t: { id: string }) => ({ plan: 'equipe', seats: 2, ...t })),
+    };
+  }
   return d as DbState;
 }
 
@@ -139,6 +149,32 @@ function linkParams(url: string): Record<string, string> {
   return out;
 }
 
+export interface Me {
+  isOwner: boolean;
+  professionalId?: string;
+  agendaAccess: AgendaAccess;
+  financeAccess: FinanceAccess;
+  /** Pode mexer em agendamentos desta profissional? */
+  canEditFor(professionalId: string): boolean;
+  /** Nome de quem está usando (vazio na demonstração). */
+  name?: string;
+}
+
+export interface PlanStatus {
+  plan: PlanId;
+  seats: number;
+  /** Pessoas com login + convites pendentes. */
+  used: number;
+  paidUntil?: string | null;
+  /** Dias até vencer (negativo = vencido). Indefinido na demonstração. */
+  daysLeft?: number;
+  /** Plano vencido ou nunca ativado: o app pede um código. */
+  expired: boolean;
+}
+
+/** Quantos dias antes de vencer o app começa a avisar. */
+export const PLAN_WARNING_DAYS = 7;
+
 interface DbContextValue {
   ready: boolean;
   session: Session | null;
@@ -150,7 +186,31 @@ interface DbContextValue {
   signInEmail(email: string, password: string): Promise<void>;
   /** Devolve 'confirm' quando o Supabase pede para confirmar o e-mail antes de entrar. */
   signUp(name: string, email: string, password: string): Promise<'ok' | 'confirm'>;
-  createMyStore(storeName: string, ownerName: string): Promise<void>;
+  /** Cria a loja com o código de ativação recebido depois do pagamento. */
+  createMyStore(storeName: string, ownerName: string, code: string): Promise<void>;
+  /** Quem está usando e o que pode ver. Na demonstração, a dona. */
+  me: Me;
+  /** Plano da loja e vagas usadas (pessoas com login + convites pendentes). */
+  plan: PlanStatus;
+  members: Member[];
+  invites: Invite[];
+  /** Renova o plano ou aumenta as vagas com um novo código. */
+  redeemCode(code: string): Promise<void>;
+  /** Painel do administrador (só funciona para quem está em app_admins). */
+  admin: {
+    createCode(plan: PlanId, seats: number, days: number, note: string): Promise<string>;
+    cancelCode(code: string): Promise<void>;
+    codes(): Promise<ActivationCode[]>;
+    tenants(): Promise<AdminTenant[]>;
+  };
+  inviteMember(input: { email: string; professionalId?: string; agendaAccess: AgendaAccess; financeAccess: FinanceAccess }): Invite;
+  cancelInvite(id: string): void;
+  setMemberAccess(userId: string, access: { agendaAccess: AgendaAccess; financeAccess: FinanceAccess }): void;
+  removeMember(userId: string): void;
+  /** Profissionais que aparecem nas abas da agenda (o que a pessoa pode ver). */
+  visibleProfessionals: Professional[];
+  /** Atendimentos que entram no financeiro e nos relatórios de quem está usando (todos, só os seus ou nenhum). */
+  financeAppointments: Appointment[];
   /** Manda o e-mail com o link para criar uma nova senha. */
   requestPasswordReset(email: string): Promise<void>;
   /** Abre a sessão a partir do link do e-mail (tela "nova senha"). */
@@ -204,6 +264,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     dbRef.current = db;
   }, [db]);
   const [session, setSession] = useState<Session | null>(null);
+  // Hora usada para ver se o plano venceu: atualiza ao entrar e ao baixar os dados de novo.
+  const [planNow, setPlanNow] = useState(() => Date.now());
   const [syncError, setSyncError] = useState<string | null>(null);
   const loaded = useRef(false);
   const cloud = session?.mode === 'cloud' && !session.needsStore;
@@ -297,6 +359,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     const fresh = await remote.loadTenant(c.tenantId, c.userId, DB_VERSION);
     dbRef.current = fresh;
     setDb(fresh);
+    setPlanNow(Date.now());
   }, []);
 
   /** Na conta on-line, grava no servidor sem travar a tela. Se falhar, avisa e recarrega do servidor. */
@@ -335,9 +398,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   /** Depois do login no Supabase: acha a loja e baixa os dados. */
   const finishCloudLogin = useCallback(async (user: { id: string; email?: string; user_metadata?: { full_name?: string } }) => {
     const userName = user.user_metadata?.full_name || user.email || 'Minha conta';
-    const tid = await remote.myTenantId(user.id);
+    const [tid, isAdmin] = await Promise.all([remote.myTenantId(user.id), remote.isAdmin()]);
     if (!tid) {
-      const s: Session = { mode: 'cloud', userId: user.id, email: user.email, userName, tenantId: '', needsStore: true };
+      const s: Session = { mode: 'cloud', userId: user.id, email: user.email, userName, tenantId: '', needsStore: true, isAdmin };
       await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s));
       setSession(s);
       return;
@@ -346,9 +409,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
     cloudRef.current = { userId: user.id, tenantId: tid };
     dbRef.current = fresh;
     setDb(fresh);
-    const s: Session = { mode: 'cloud', userId: user.id, email: user.email, userName, tenantId: tid };
+    const s: Session = { mode: 'cloud', userId: user.id, email: user.email, userName, tenantId: tid, isAdmin };
     await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s));
     setSyncError(null);
+    setPlanNow(Date.now());
     setSession(s);
   }, []);
 
@@ -372,10 +436,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
   );
 
   const createMyStore = useCallback(
-    async (storeName: string, ownerName: string) => {
+    async (storeName: string, ownerName: string, code: string) => {
+      const clean = code.replace(/[^a-z0-9]/gi, '').toUpperCase();
+      if (clean.length !== 8) throw new ValidationError('O código de ativação tem 8 letras e números.');
       const { data } = authCheck(await supabase.auth.getUser());
       if (!data.user) throw new ValidationError('Entre de novo na sua conta.');
-      await remote.createStore(storeName.trim(), ownerName.trim());
+      await remote.createStore(storeName.trim(), ownerName.trim(), clean);
       await finishCloudLogin(data.user);
     },
     [finishCloudLogin],
@@ -699,12 +765,114 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const settings = useMemo(() => db.settings.find((x) => x.tenantId === tenantId) ?? defaultSettings(tenantId), [db.settings, tenantId]);
 
-  const bookableProfessionals = useMemo(() => {
+  const members = useMemo(() => (db.members ?? []).filter((m) => m.tenantId === tenantId), [db.members, tenantId]);
+  const invites = useMemo(() => (db.invites ?? []).filter((i) => i.tenantId === tenantId), [db.invites, tenantId]);
+
+  const me = useMemo<Me>(() => {
+    const mine = session?.mode === 'cloud' ? members.find((m) => m.userId === session.userId) : undefined;
+    // Na demonstração (ou se ainda não carregou), quem usa é a dona.
+    if (!mine || mine.role === 'owner') {
+      return { isOwner: true, professionalId: mine?.professionalId, agendaAccess: 'edit_team', financeAccess: 'all', canEditFor: () => true, name: mine?.name };
+    }
+    return {
+      isOwner: false,
+      professionalId: mine.professionalId,
+      agendaAccess: mine.agendaAccess,
+      financeAccess: mine.financeAccess,
+      canEditFor: (pid: string) => pid === mine.professionalId || mine.agendaAccess === 'edit_team',
+      name: mine.name,
+    };
+  }, [members, session]);
+
+  const plan = useMemo<PlanStatus>(() => {
+    const t = db.tenants.find((x) => x.id === tenantId);
+    const p: PlanId = t?.plan ?? 'equipe';
+    const seats = t?.seats ?? (p === 'individual' ? 1 : 2);
+    const used = Math.max(1, members.length) + invites.length;
+    if (!cloud) return { plan: p, seats, used, expired: false };
+    const until = t?.paidUntil ? new Date(t.paidUntil).getTime() : NaN;
+    const daysLeft = Number.isFinite(until) ? Math.ceil((until - planNow) / 86_400_000) : -1;
+    return { plan: p, seats, used, paidUntil: t?.paidUntil ?? null, daysLeft, expired: !Number.isFinite(until) || until <= planNow };
+  }, [db.tenants, tenantId, members.length, invites.length, cloud, planNow]);
+
+  /** Quem aparece na agenda para a pessoa: tudo (dona e quem vê a equipe) ou só ela. */
+  const visibleProfessionals = useMemo(() => {
     const active = scoped.professionals.filter((p) => p.active);
+    if (me.agendaAccess === 'own') return active.filter((p) => p.id === me.professionalId);
     if (settings.teamMode !== 'solo') return active;
     const main = active.find((p) => p.id === settings.mainProfessionalId) ?? active[0];
     return main ? [main] : [];
-  }, [scoped.professionals, settings.teamMode, settings.mainProfessionalId]);
+  }, [scoped.professionals, settings.teamMode, settings.mainProfessionalId, me]);
+
+  /** Para quem a pessoa pode marcar horário. */
+  const bookableProfessionals = useMemo(() => (me.agendaAccess === 'edit_team' ? visibleProfessionals : visibleProfessionals.filter((p) => p.id === me.professionalId)), [visibleProfessionals, me]);
+
+  const financeAppointments = useMemo(
+    () => (me.financeAccess === 'all' ? scoped.appointments : me.financeAccess === 'own' ? scoped.appointments.filter((a) => a.professionalId === me.professionalId) : []),
+    [scoped.appointments, me],
+  );
+
+  const redeemCode = useCallback(
+    async (code: string) => {
+      const clean = code.replace(/[^a-z0-9]/gi, '').toUpperCase();
+      if (clean.length !== 8) throw new ValidationError('O código de ativação tem 8 letras e números.');
+      if (!cloudRef.current) throw new ValidationError('Na demonstração não dá para ativar códigos.');
+      await remote.redeemCode(tenantId, clean);
+      await refresh();
+    },
+    [tenantId, refresh],
+  );
+
+  const admin = useMemo(
+    () => ({
+      createCode: (p: PlanId, seats: number, days: number, note: string) => remote.adminCreateCode(p, seats, days, note.trim()),
+      cancelCode: (code: string) => remote.adminCancelCode(code),
+      codes: () => remote.adminCodes(),
+      tenants: () => remote.adminTenants(),
+    }),
+    [],
+  );
+
+  const inviteMember = useCallback(
+    (input: { email: string; professionalId?: string; agendaAccess: AgendaAccess; financeAccess: FinanceAccess }) => {
+      const email = input.email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ValidationError('E-mail inválido.');
+      if (plan.used >= plan.seats) throw new ValidationError('O plano não tem mais vagas. Aumente o número de pessoas no plano.');
+      if (invites.some((i) => i.email === email)) throw new ValidationError('Já existe um convite para este e-mail.');
+      const invite: Invite = { id: newId('inv'), tenantId, email, professionalId: input.professionalId, agendaAccess: input.agendaAccess, financeAccess: input.financeAccess, createdAt: new Date().toISOString() };
+      setDb((d) => ({ ...d, invites: [...(d.invites ?? []), invite] }));
+      push(() => remote.createInvite(invite));
+      return invite;
+    },
+    [tenantId, push, plan, invites],
+  );
+
+  const cancelInvite = useCallback(
+    (id: string) => {
+      setDb((d) => ({ ...d, invites: (d.invites ?? []).filter((i) => i.id !== id) }));
+      push(() => remote.deleteInvite(id));
+    },
+    [push],
+  );
+
+  const setMemberAccess = useCallback(
+    (userId: string, access: { agendaAccess: AgendaAccess; financeAccess: FinanceAccess }) => {
+      const current = (dbRef.current.members ?? []).find((m) => m.userId === userId && m.tenantId === tenantId);
+      if (!current || current.role === 'owner') return;
+      const updated = { ...current, ...access };
+      setDb((d) => ({ ...d, members: (d.members ?? []).map((m) => (m.userId === userId && m.tenantId === tenantId ? updated : m)) }));
+      push(() => remote.updateMember(updated));
+    },
+    [tenantId, push],
+  );
+
+  const removeMember = useCallback(
+    (userId: string) => {
+      setDb((d) => ({ ...d, members: (d.members ?? []).filter((m) => !(m.userId === userId && m.tenantId === tenantId && m.role !== 'owner')) }));
+      push(() => remote.deleteMember(tenantId, userId));
+    },
+    [tenantId, push],
+  );
 
   const updateSettings = useCallback(
     (patch: SettingsInput) => {
@@ -767,10 +935,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
     saveService,
     saveProfessional,
     bookableProfessionals,
+    visibleProfessionals,
+    financeAppointments,
+    me,
+    plan,
+    members,
+    invites,
+    redeemCode,
+    admin,
+    inviteMember,
+    cancelInvite,
+    setMemberAccess,
+    removeMember,
     settings,
     updateSettings,
     resetDemo,
-  }), [ready, session, signIn, signOut, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveExpense, removeExpense, changePassword, resetPassword, findClientByPhone, createClient, updateClient, setClientActive, saveService, saveProfessional, bookableProfessionals, settings, updateSettings, resetDemo]);
+  }), [ready, session, signIn, signOut, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveExpense, removeExpense, changePassword, resetPassword, findClientByPhone, createClient, updateClient, setClientActive, saveService, saveProfessional, bookableProfessionals, visibleProfessionals, financeAppointments, me, plan, members, invites, redeemCode, admin, inviteMember, cancelInvite, setMemberAccess, removeMember, settings, updateSettings, resetDemo]);
 
   return <DbContext.Provider value={value}>{children}</DbContext.Provider>;
 }

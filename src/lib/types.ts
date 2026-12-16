@@ -22,10 +22,70 @@ export type ClientSource =
 
 export type ServiceCategory = 'extensao' | 'manutencao' | 'remocao' | 'sobrancelhas';
 
+export type PlanId = 'individual' | 'equipe';
+
 export interface Tenant {
   id: string;
   name: string;
   active: boolean;
+  /** Plano contratado. Na demonstração fica como equipe. */
+  plan?: PlanId;
+  /** Quantas pessoas podem ter acesso (login) à loja. */
+  seats?: number;
+  /** Até quando o plano está pago (código de ativação). Vazio = sem plano ativo. */
+  paidUntil?: string | null;
+}
+
+/** Código de ativação gerado no painel do administrador. */
+export interface ActivationCode {
+  code: string;
+  plan: PlanId;
+  seats: number;
+  days: number;
+  note: string;
+  createdAt: string;
+  redeemedAt?: string | null;
+  /** Salão que usou o código. */
+  tenantId?: string | null;
+}
+
+/** Salão visto pelo administrador. */
+export interface AdminTenant {
+  id: string;
+  name: string;
+  ownerEmail: string | null;
+  plan: PlanId;
+  seats: number;
+  used: number;
+  paidUntil: string | null;
+  createdAt: string;
+}
+
+/** own: só a própria agenda · view_team: vê a da equipe · edit_team: vê e marca para a equipe. */
+export type AgendaAccess = 'own' | 'view_team' | 'edit_team';
+/** none: não vê · own: só o que ela atendeu · all: financeiro do salão. */
+export type FinanceAccess = 'none' | 'own' | 'all';
+
+/** Pessoa com login na loja. */
+export interface Member {
+  userId: string;
+  tenantId: string;
+  role: 'owner' | 'staff';
+  professionalId?: string;
+  name: string;
+  agendaAccess: AgendaAccess;
+  financeAccess: FinanceAccess;
+}
+
+/** Convite para alguém da equipe criar o próprio login. */
+export interface Invite {
+  id: string;
+  tenantId: string;
+  email: string;
+  professionalId?: string;
+  agendaAccess: AgendaAccess;
+  financeAccess: FinanceAccess;
+  createdAt: string;
 }
 
 export type Specialty = 'lash' | 'sobrancelha' | 'nail' | 'cabelo' | 'maquiagem' | 'estetica' | 'depilacao' | 'massagem' | 'recepcao';
@@ -178,6 +238,8 @@ export interface StoreSettings {
   newClientDays: number;
   /** Pede confirmação antes de cancelar, marcar falta ou remarcar. */
   confirmDestructive: boolean;
+  /** A dona já passou pelo passo a passo do primeiro acesso. */
+  onboardingDone: boolean;
   updatedAt: string;
 }
 
@@ -192,4 +254,7 @@ export interface DbState {
   blocks: TimeBlock[];
   expenses: Expense[];
   alerts: Alert[];
+  /** Só na conta on-line. */
+  members?: Member[];
+  invites?: Invite[];
 }

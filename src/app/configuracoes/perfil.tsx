@@ -1,13 +1,10 @@
-import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 import { Banner, Brand, Button, Card, Field, Input, Logo, Screen, Text } from '@/components/ui';
 import { useDb } from '@/data/store';
+import { pickLogo } from '@/lib/pickLogo';
 import { colors } from '@/lib/theme';
-
-// Logo maior que isso deixa o app lento para salvar (fica guardada no aparelho).
-const MAX_LOGO_CHARS = 1_500_000;
 
 export default function ProfileSettings() {
   const { settings, updateSettings } = useDb();
@@ -31,25 +28,11 @@ export default function ProfileSettings() {
     setSaved(true);
   }
 
-  async function pickLogo() {
+  async function chooseLogo() {
     setLogoError(null);
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      setLogoError('Sem permissão para abrir as fotos. Libere o acesso nas configurações do celular.');
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', allowsEditing: true, aspect: [1, 1], quality: 0.5, base64: true });
-    if (result.canceled) return;
-    const asset = result.assets[0];
-    if (!asset?.base64) {
-      setLogoError('Não foi possível ler a imagem. Tente outra.');
-      return;
-    }
-    if (asset.base64.length > MAX_LOGO_CHARS) {
-      setLogoError('Imagem muito grande. Use uma logo menor (até cerca de 1 MB).');
-      return;
-    }
-    updateSettings({ logoUri: `data:${asset.mimeType ?? 'image/jpeg'};base64,${asset.base64}` });
+    const r = await pickLogo();
+    if (r.error) setLogoError(r.error);
+    if (r.uri) updateSettings({ logoUri: r.uri });
   }
 
   return (
@@ -80,7 +63,7 @@ export default function ProfileSettings() {
         <View style={{ flex: 1, gap: 8 }}>
           <Text variant="small">{settings.logoUri ? 'Logo personalizada.' : 'Sem logo: o app usa as iniciais da loja.'}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <Button label={settings.logoUri ? 'Trocar' : 'Escolher imagem'} icon="image" size="sm" onPress={pickLogo} />
+            <Button label={settings.logoUri ? 'Trocar' : 'Escolher imagem'} icon="image" size="sm" onPress={chooseLogo} />
             {settings.logoUri ? <Button label="Remover" size="sm" variant="ghost" onPress={() => updateSettings({ logoUri: undefined })} /> : null}
           </View>
         </View>

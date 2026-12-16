@@ -2,6 +2,7 @@
 // Ver supabase/migrations/ (20261216220000_init.sql e 20261217000000_equipe_financeiro_bloqueios.sql). Usado quando a camada de dados
 // (src/data/store.tsx) passar a ler e gravar no Supabase.
 import type {
+  AgendaAccess,
   Appointment,
   AppointmentStatus,
   BookingSource,
@@ -9,6 +10,9 @@ import type {
   ClientSource,
   Expense,
   ExpenseCategory,
+  FinanceAccess,
+  Invite,
+  Member,
   PaymentMethod,
   Professional,
   Service,
@@ -127,8 +131,49 @@ export interface TenantSettingsRow {
   maintenance_to_days: number;
   new_client_days: number;
   confirm_destructive: boolean;
+  onboarding_done: boolean;
   updated_at: string;
 }
+
+export interface MemberRow {
+  user_id: string;
+  tenant_id: string;
+  role: 'owner' | 'staff';
+  professional_id: string | null;
+  agenda_access: AgendaAccess;
+  finance_access: FinanceAccess;
+  professionals?: { name: string } | null;
+}
+
+export interface InviteRow {
+  id: string;
+  tenant_id: string;
+  email: string;
+  professional_id: string | null;
+  agenda_access: AgendaAccess;
+  finance_access: FinanceAccess;
+  created_at: string;
+}
+
+export const memberFromRow = (r: MemberRow, fallbackName: string): Member => ({
+  userId: r.user_id,
+  tenantId: r.tenant_id,
+  role: r.role,
+  professionalId: r.professional_id ?? undefined,
+  name: r.professionals?.name || fallbackName,
+  agendaAccess: r.agenda_access,
+  financeAccess: r.finance_access,
+});
+
+export const inviteFromRow = (r: InviteRow): Invite => ({
+  id: r.id,
+  tenantId: r.tenant_id,
+  email: r.email,
+  professionalId: r.professional_id ?? undefined,
+  agendaAccess: r.agenda_access,
+  financeAccess: r.finance_access,
+  createdAt: r.created_at,
+});
 
 const orNull = <T,>(v: T | undefined): T | null => (v === undefined ? null : v);
 const orUndef = <T,>(v: T | null): T | undefined => (v === null ? undefined : v);
@@ -305,6 +350,7 @@ export const settingsFromRow = (r: TenantSettingsRow, ownerName: string, logoUrl
   maintenanceToDays: r.maintenance_to_days,
   newClientDays: r.new_client_days,
   confirmDestructive: r.confirm_destructive,
+  onboardingDone: r.onboarding_done ?? true,
   updatedAt: r.updated_at,
 });
 
@@ -330,6 +376,7 @@ export const settingsToRow = (s: StoreSettings): Omit<TenantSettingsRow, 'logo_p
   maintenance_to_days: s.maintenanceToDays,
   new_client_days: s.newClientDays,
   confirm_destructive: s.confirmDestructive,
+  onboarding_done: s.onboardingDone,
 });
 
 /** O Postgres rejeita horário sobreposto com este código (exclusion constraint). */

@@ -6,7 +6,7 @@ import type { Appointment, AppointmentStatus, BookingSource, Client, DbState, Ex
 
 export const TENANT_ID = 'tenant_leticia';
 export const OTHER_TENANT_ID = 'tenant_outra';
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 
 export function defaultSettings(tenantId: string, now = new Date().toISOString()): StoreSettings {
   return {
@@ -27,6 +27,7 @@ export function defaultSettings(tenantId: string, now = new Date().toISOString()
     maintenanceToDays: 20,
     newClientDays: 30,
     confirmDestructive: true,
+    onboardingDone: true,
     updatedAt: now,
   };
 }
@@ -173,7 +174,7 @@ export function createSeed(now = Date.now()): DbState {
     version: DB_VERSION,
     settings: [defaultSettings(TENANT_ID), { ...defaultSettings(OTHER_TENANT_ID), storeName: 'Outra empresa', ownerName: 'Outra pessoa' }],
     tenants: [
-      { id: TENANT_ID, name: 'Letícia Mariana Beauty · Studio Centro', active: true },
+      { id: TENANT_ID, name: 'Letícia Mariana Beauty · Studio Centro', active: true, plan: 'equipe', seats: 2 },
       { id: OTHER_TENANT_ID, name: 'Outra empresa (teste de isolamento)', active: true },
     ],
     professionals,

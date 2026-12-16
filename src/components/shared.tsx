@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useDb } from '@/data/store';
+import { PLAN_WARNING_DAYS, useDb } from '@/data/store';
 import { duration, initials, mediumDate, money, dateKeyOf, time } from '@/lib/format';
 import { occupiesSchedule, signalState } from '@/lib/rules';
 import { colors, fonts, fs } from '@/lib/theme';
@@ -14,7 +14,8 @@ import { openScreen } from '@/lib/nav';
 /** Tela de aba: barra com a marca no topo e conteúdo rolável. */
 export function TabScreen({ children, overlay }: { children: ReactNode; overlay?: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const { settings, syncError, clearSyncError } = useDb();
+  const { settings, syncError, clearSyncError, plan, me } = useDb();
+  const warn = me.isOwner && plan.daysLeft !== undefined && !plan.expired && plan.daysLeft <= PLAN_WARNING_DAYS;
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ paddingTop: insets.top, backgroundColor: colors.background, borderBottomWidth: 1, borderBottomColor: colors.line }}>
@@ -24,7 +25,7 @@ export function TabScreen({ children, overlay }: { children: ReactNode; overlay?
           </Pressable>
           <Pressable onPress={() => router.navigate('/mais')} accessibilityLabel="Conta e configurações">
             <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.brown, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ fontFamily: fonts.display, color: colors.background, fontSize: fs(13), letterSpacing: 1 }}>{initials(settings.ownerName)}</Text>
+              <Text style={{ fontFamily: fonts.display, color: colors.background, fontSize: fs(13), letterSpacing: 1 }}>{initials((me.isOwner ? settings.ownerName : me.name) || settings.ownerName)}</Text>
             </View>
           </Pressable>
         </View>
@@ -34,6 +35,15 @@ export function TabScreen({ children, overlay }: { children: ReactNode; overlay?
           <Icon name="cloud-off" size={16} color={colors.clay} />
           <Text variant="small" style={{ flex: 1, color: colors.ink }}>{syncError}</Text>
           <Icon name="x" size={16} color={colors.clay} />
+        </Pressable>
+      ) : null}
+      {warn ? (
+        <Pressable onPress={() => router.navigate('/configuracoes/plano')} accessibilityRole="button" style={{ backgroundColor: colors.amberSoft, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+          <Icon name="clock" size={16} color={colors.amber} />
+          <Text variant="small" style={{ flex: 1, color: colors.ink }}>
+            {plan.daysLeft === 1 ? 'Seu plano vence amanhã.' : plan.daysLeft === 0 ? 'Seu plano vence hoje.' : `Seu plano vence em ${plan.daysLeft} dias.`} Toque para renovar com um código.
+          </Text>
+          <Icon name="chevron-right" size={16} color={colors.amber} />
         </Pressable>
       ) : null}
       <Screen padBottom={overlay ? 96 : 32}>{children}</Screen>

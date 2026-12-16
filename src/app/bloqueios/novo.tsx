@@ -24,7 +24,10 @@ function halfHours(): string[] {
 
 export default function NewBlock() {
   const params = useLocalSearchParams<{ data?: string; profissional?: string }>();
-  const { scoped, settings, bookableProfessionals, addBlock } = useDb();
+  const { scoped, settings, bookableProfessionals: bookable, addBlock, me } = useDb();
+  // A dona bloqueia para o studio todo ou para qualquer pessoa; as outras, só para si.
+  const bookableProfessionals = me.isOwner ? bookable : bookable.filter((p) => p.id === me.professionalId);
+  const studioOption = me.isOwner ? [{ value: 'all', label: 'Todo o studio' }] : [];
   const today = todayKey();
   const solo = settings.teamMode === 'solo';
   const times = halfHours();
@@ -34,7 +37,7 @@ export default function NewBlock() {
   const [start, setStart] = useState(times.includes('12:00') ? '12:00' : (times[0] ?? '08:00'));
   const [end, setEnd] = useState(times.includes('13:00') ? '13:00' : (times[1] ?? '09:00'));
   const [who, setWho] = useState<string>(
-    solo ? (bookableProfessionals[0]?.id ?? 'all') : params.profissional && bookableProfessionals.some((p) => p.id === params.profissional) ? params.profissional : 'all',
+    solo || !me.isOwner ? (bookableProfessionals[0]?.id ?? 'all') : params.profissional && bookableProfessionals.some((p) => p.id === params.profissional) ? params.profissional : 'all',
   );
   const [reason, setReason] = useState('Folga');
   const [error, setError] = useState<string | null>(null);
@@ -96,7 +99,7 @@ export default function NewBlock() {
 
       {!solo ? (
         <Field label="Para quem">
-          <ChipGroup wrap options={[{ value: 'all', label: 'Todo o studio' }, ...bookableProfessionals.map((p) => ({ value: p.id, label: p.name }))]} value={who} onChange={setWho} />
+          <ChipGroup wrap options={[...studioOption, ...bookableProfessionals.map((p) => ({ value: p.id, label: p.name }))]} value={who} onChange={setWho} />
         </Field>
       ) : null}
 

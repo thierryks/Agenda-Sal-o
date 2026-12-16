@@ -18,7 +18,7 @@ function RootStack() {
   // As cores ficam num objeto do módulo (mutável). Sem isto, o React Compiler guardaria
   // as opções do cabeçalho com as cores antigas ao trocar o tema.
   'use no memo';
-  const { ready, session, settings } = useDb();
+  const { ready, session, settings, cloud, me, plan } = useDb();
   const scheme = useColorScheme();
   const dark = settings.themeMode === 'dark' || (settings.themeMode === 'system' && scheme === 'dark');
   // Ao mudar aparência ou regras da agenda, aplica e redesenha o app inteiro (a chave muda).
@@ -58,6 +58,10 @@ function RootStack() {
   }
   const needsStore = !!session?.needsStore;
   const loggedIn = !!session && !needsStore;
+  // Primeiro acesso da dona na conta on-line: passo a passo antes da agenda.
+  // Plano vencido ou nunca ativado: só a tela de código (os dados continuam guardados).
+  const expired = loggedIn && cloud && plan.expired;
+  const onboarding = loggedIn && cloud && !expired && me.isOwner && !settings.onboardingDone;
   return (
     <>
       <StatusBar style={dark ? 'light' : 'dark'} />
@@ -80,7 +84,13 @@ function RootStack() {
         <Stack.Protected guard={needsStore}>
           <Stack.Screen name="criar-loja" options={{ headerShown: false, title: 'Criar loja' }} />
         </Stack.Protected>
-        <Stack.Protected guard={loggedIn}>
+        <Stack.Protected guard={onboarding}>
+          <Stack.Screen name="primeiros-passos" options={{ title: 'Primeiros passos', headerBackVisible: false }} />
+        </Stack.Protected>
+        <Stack.Protected guard={expired}>
+          <Stack.Screen name="plano-vencido" options={{ headerShown: false, title: 'Plano' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={loggedIn && !onboarding && !expired}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Início' }} />
           <Stack.Screen name="agendamento/novo" dangerouslySingular options={{ title: 'Novo agendamento', presentation: 'modal' }} />
           <Stack.Screen name="agendamento/[id]" dangerouslySingular={(_n, params) => String(params.id ?? "")} options={{ title: 'Agendamento' }} />
@@ -95,11 +105,17 @@ function RootStack() {
           <Stack.Screen name="configuracoes/profissional/[id]" dangerouslySingular={(_n, params) => String(params.id ?? "")} options={{ title: 'Profissional', presentation: 'modal' }} />
           <Stack.Screen name="configuracoes/agenda" dangerouslySingular options={{ title: 'Agenda' }} />
           <Stack.Screen name="configuracoes/seguranca" dangerouslySingular options={{ title: 'Conta e segurança' }} />
+          <Stack.Screen name="configuracoes/acessos" dangerouslySingular options={{ title: 'Acessos e permissões' }} />
+          <Stack.Screen name="configuracoes/plano" dangerouslySingular options={{ title: 'Plano' }} />
           <Stack.Screen name="bloqueios/index" dangerouslySingular options={{ title: 'Bloqueios de horário' }} />
           <Stack.Screen name="bloqueios/novo" dangerouslySingular options={{ title: 'Bloquear horário', presentation: 'modal' }} />
           <Stack.Screen name="financeiro/index" dangerouslySingular options={{ title: 'Financeiro' }} />
           <Stack.Screen name="financeiro/despesa/[id]" dangerouslySingular={(_n, params) => String(params.id ?? "")} options={{ title: 'Despesa', presentation: 'modal' }} />
           <Stack.Screen name="relatorios" dangerouslySingular options={{ title: 'Relatórios' }} />
+        </Stack.Protected>
+        {/* Por último: o painel nunca deve ser a tela para onde o app redireciona. */}
+        <Stack.Protected guard={!!session?.isAdmin}>
+          <Stack.Screen name="admin" dangerouslySingular options={{ title: 'Painel do administrador' }} />
         </Stack.Protected>
       </Stack>
     </>

@@ -1,8 +1,11 @@
 -- Dados fictícios de demonstração (mesmos do app). Datas relativas a hoje.
 -- Rode depois da migração: supabase db reset (local) ou cole no SQL Editor.
 
-insert into tenants (id, name) values ('a0000000-0000-4000-8000-000000000001', 'Letícia Mariana Beauty · Studio Centro') on conflict do nothing;
-insert into tenant_settings (tenant_id, store_name, tagline) values ('a0000000-0000-4000-8000-000000000001', 'Letícia Mariana', 'Beauty') on conflict do nothing;
+-- Loja de exemplo com plano Equipe (2 pessoas) válido por 1 ano.
+select set_config('lm.plan_change', 'on', false);
+insert into tenants (id, name, plan, seats, paid_until) values ('a0000000-0000-4000-8000-000000000001', 'Letícia Mariana Beauty · Studio Centro', 'equipe', 2, now() + interval '365 days') on conflict do nothing;
+select set_config('lm.plan_change', '', false);
+insert into tenant_settings (tenant_id, store_name, tagline, onboarding_done) values ('a0000000-0000-4000-8000-000000000001', 'Letícia Mariana', 'Beauty', true) on conflict do nothing;
 insert into professionals (id, tenant_id, name, specialties, color) values
   ('2273d397-fd39-5052-92c1-f4a4fa77fc57', 'a0000000-0000-4000-8000-000000000001', 'Letícia Mariana', '{lash,sobrancelha}', '#b8860b'),
   ('705e09cf-ca22-5e25-b719-fb859ad2a140', 'a0000000-0000-4000-8000-000000000001', 'Bruna Teixeira (demo)', '{lash}', '#7a5c8e')

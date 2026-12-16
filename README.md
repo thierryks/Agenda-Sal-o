@@ -27,7 +27,9 @@ App de agenda e gestão para studio de extensão de cílios. Um só código em *
 - **Bloquear horário**: folga, almoço, curso ou dia inteiro, para uma profissional ou para o studio todo. Some dos horários livres.
 - **Financeiro**: ao concluir, registra quanto e como a cliente pagou (Pix, dinheiro, cartão). Entradas, sinais recebidos, despesas por categoria, saldo, a receber e ticket médio por período.
 - **Relatórios**: agendamentos, faturamento, cancelamentos e faltas, serviços mais feitos, por profissional, dias e horários mais cheios, clientes novas e que voltaram, como marcaram.
-- **Recuperar senha**: no login (nesta versão volta para a senha inicial; com o Supabase será por código).
+- **Recuperar senha**: na conta on-line, por link no e-mail (abre a tela "Criar nova senha"). Na demonstração volta para a senha inicial.
+- **Planos e equipe**: o salão é ativado com um **código de ativação** (plano Individual ou Equipe, número de pessoas e validade). A dona convida a equipe por e-mail e escolhe o que cada pessoa vê na agenda e no financeiro. Aviso 7 dias antes de vencer e bloqueio quando vence.
+- **Painel do administrador**: para o dono do sistema gerar códigos, mandar pelo WhatsApp e ver os salões e as validades. Veja [docs/SUPABASE.md](docs/SUPABASE.md#planos-e-códigos-de-ativação).
 - Os dados ficam **salvos no aparelho** (AsyncStorage / localStorage no navegador). Em "Mais" dá para restaurar os dados de exemplo.
 
 Em breve: fotos/anamnese.
@@ -54,7 +56,7 @@ npx expo start
 npm run build:web   # gera a pasta dist/
 ```
 
-A pasta `dist/` é um site estático: pode ir para Netlify, Vercel, GitHub Pages ou EAS Hosting (`npx eas-cli@latest deploy`). Configure o servidor para devolver `index.html` em qualquer caminho (é um app de página única).
+A pasta `dist/` é um site estático. O jeito mais simples é o **Render**, que já tem a configuração pronta em `render.yaml`: passo a passo em [docs/RENDER.md](docs/RENDER.md). Também funciona em Netlify, Vercel ou EAS Hosting, desde que o servidor devolva `index.html` em qualquer caminho (é um app de página única).
 
 ## Gerar o APK
 

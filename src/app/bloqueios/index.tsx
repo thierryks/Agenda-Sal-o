@@ -8,7 +8,7 @@ import type { TimeBlock } from '@/lib/types';
 import { goTab, openScreen } from '@/lib/nav';
 
 export default function BlocksList() {
-  const { scoped, settings, removeBlock } = useDb();
+  const { scoped, settings, removeBlock, me } = useDb();
   const now = useNow();
   const [removing, setRemoving] = useState<TimeBlock | null>(null);
   const upcoming = scoped.blocks.filter((b) => new Date(b.endAt).getTime() >= now);
@@ -37,7 +37,7 @@ export default function BlocksList() {
                 <Text variant="small">{when(b)}</Text>
                 {settings.teamMode === 'team' ? <Text variant="caption">{who(b.professionalId)}</Text> : null}
               </View>
-              <IconButton name="trash-2" label={`Liberar ${b.reason}`} onPress={() => setRemoving(b)} />
+              {me.isOwner || (b.professionalId !== null && b.professionalId === me.professionalId) ? <IconButton name="trash-2" label={`Liberar ${b.reason}`} onPress={() => setRemoving(b)} /> : null}
             </Card>
           ))}
         </View>

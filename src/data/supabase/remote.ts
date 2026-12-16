@@ -1,6 +1,6 @@
 // Leitura e gravação no Supabase. A camada de dados (store.tsx) chama estas funções
 // quando a pessoa entra com uma conta de verdade (e-mail e senha).
-import type { Appointment, Client, DbState, Expense, Professional, Service, StoreSettings, TimeBlock } from '@/lib/types';
+import type { ActivationCode, AdminTenant, Appointment, Client, DbState, Expense, Invite, Member, PlanId, Professional, Service, StoreSettings, TimeBlock } from '@/lib/types';
 import { supabase } from './client';
 import {
   appointmentFromRow,
@@ -11,6 +11,8 @@ import {
   clientToRow,
   expenseFromRow,
   expenseToRow,
+  inviteFromRow,
+  memberFromRow,
   OVERLAP_ERROR_CODE,
   professionalFromRow,
   professionalToRow,
@@ -21,6 +23,8 @@ import {
   type AppointmentRow,
   type ClientRow,
   type ExpenseRow,
+  type InviteRow,
+  type MemberRow,
   type ProfessionalRow,
   type ServiceRow,
   type TenantSettingsRow,
@@ -45,13 +49,79 @@ function check<T>(res: { data: T | null; error: { message: string; code?: string
 }
 
 /** Loja da pessoa logada (a primeira, se tiver mais de uma). */
+/** Loja da pessoa. Sem loja, aceita o convite pendente para o e-mail dela, se houver. */
 export async function myTenantId(userId: string): Promise<string | null> {
   const rows = check(await supabase.from('tenant_members').select('tenant_id').eq('user_id', userId).order('created_at').limit(1));
-  return rows[0]?.tenant_id ?? null;
+  if (rows[0]?.tenant_id) return rows[0].tenant_id;
+  const invited = await supabase.rpc('accept_invite');
+  return invited.error ? null : ((invited.data as string | null) ?? null);
 }
 
-export async function createStore(storeName: string, ownerName: string): Promise<string> {
-  return check(await supabase.rpc('create_tenant', { store_name: storeName, owner_name: ownerName })) as string;
+export async function createStore(storeName: string, ownerName: string, code: string): Promise<string> {
+  return check(await supabase.rpc('create_tenant_with_code', { store_name: storeName, owner_name: ownerName, code_text: code })) as string;
+}
+
+/** Ativa um código num salão que já existe. Devolve a nova validade. */
+export async function redeemCode(tenantId: string, code: string): Promise<string> {
+  return check(await supabase.rpc('redeem_code', { t: tenantId, code_text: code })) as string;
+}
+
+export async function isAdmin(): Promise<boolean> {
+  const r = await supabase.rpc('is_app_admin');
+  return !r.error && r.data === true;
+}
+
+export async function adminCreateCode(plan: PlanId, seats: number, days: number, note: string): Promise<string> {
+  return check(await supabase.rpc('admin_create_code', { plan_name: plan, seat_count: seats, days_valid: days, note_text: note })) as string;
+}
+
+export async function adminCancelCode(code: string) {
+  check(await supabase.rpc('admin_cancel_code', { code_text: code }));
+}
+
+export async function adminCodes(): Promise<ActivationCode[]> {
+  const rows = check(await supabase.from('activation_codes').select('code, plan, seats, days, note, created_at, redeemed_at, tenant_id').order('created_at', { ascending: false }).limit(200)) as unknown as {
+    code: string; plan: PlanId; seats: number; days: number; note: string; created_at: string; redeemed_at: string | null; tenant_id: string | null;
+  }[];
+  return rows.map((r) => ({ code: r.code, plan: r.plan, seats: r.seats, days: r.days, note: r.note, createdAt: r.created_at, redeemedAt: r.redeemed_at, tenantId: r.tenant_id }));
+}
+
+export async function adminTenants(): Promise<AdminTenant[]> {
+  const rows = check(await supabase.rpc('admin_tenants')) as unknown as {
+    id: string; name: string; owner_email: string | null; plan: PlanId; seats: number; used: number; paid_until: string | null; created_at: string;
+  }[];
+  return rows.map((r) => ({ id: r.id, name: r.name, ownerEmail: r.owner_email, plan: r.plan, seats: r.seats, used: r.used, paidUntil: r.paid_until, createdAt: r.created_at }));
+}
+
+export async function createInvite(i: Omit<Invite, 'id' | 'createdAt'> & { id: string }) {
+  check(
+    await supabase.from('tenant_invites').insert({
+      id: i.id,
+      tenant_id: i.tenantId,
+      email: i.email,
+      professional_id: i.professionalId ?? null,
+      agenda_access: i.agendaAccess,
+      finance_access: i.financeAccess,
+    }),
+  );
+}
+
+export async function deleteInvite(id: string) {
+  check(await supabase.from('tenant_invites').delete().eq('id', id));
+}
+
+export async function updateMember(m: Member) {
+  check(
+    await supabase
+      .from('tenant_members')
+      .update({ agenda_access: m.agendaAccess, finance_access: m.financeAccess, professional_id: m.professionalId ?? null })
+      .eq('tenant_id', m.tenantId)
+      .eq('user_id', m.userId),
+  );
+}
+
+export async function deleteMember(tenantId: string, userId: string) {
+  check(await supabase.from('tenant_members').delete().eq('tenant_id', tenantId).eq('user_id', userId));
 }
 
 const LOGO_BUCKET = 'logos';
@@ -63,8 +133,8 @@ function logoUrl(path: string | null, version: string): string | undefined {
 
 /** Baixa tudo da loja e monta o mesmo formato que o app usa no modo demonstração. */
 export async function loadTenant(tenantId: string, userId: string, version: number): Promise<DbState> {
-  const [tenant, settings, profile, professionals, services, clients, appointments, blocks, expenses] = await Promise.all([
-    supabase.from('tenants').select('id, name, active').eq('id', tenantId).single(),
+  const [tenant, settings, profile, professionals, services, clients, appointments, blocks, expenses, members, invites] = await Promise.all([
+    supabase.from('tenants').select('id, name, active, plan, seats, paid_until').eq('id', tenantId).single(),
     supabase.from('tenant_settings').select('*').eq('tenant_id', tenantId).single(),
     supabase.from('profiles').select('full_name').eq('id', userId).maybeSingle(),
     supabase.from('professionals').select('id, tenant_id, name, active, specialties, color').eq('tenant_id', tenantId).order('created_at'),
@@ -79,13 +149,16 @@ export async function loadTenant(tenantId: string, userId: string, version: numb
       .limit(5000),
     supabase.from('time_blocks').select('*').eq('tenant_id', tenantId).order('start_at'),
     supabase.from('expenses').select('*').eq('tenant_id', tenantId).order('spent_on', { ascending: false }),
+    supabase.from('tenant_members').select('user_id, tenant_id, role, professional_id, agenda_access, finance_access, professionals(name)').eq('tenant_id', tenantId),
+    // Só a dona enxerga os convites (para as outras volta vazio).
+    supabase.from('tenant_invites').select('*').eq('tenant_id', tenantId).is('accepted_at', null).order('created_at'),
   ]);
   const t = check(tenant);
   const s = check(settings) as TenantSettingsRow;
   const ownerName = (check(profile) as { full_name: string } | null)?.full_name || 'Minha conta';
   return {
     version,
-    tenants: [{ id: t.id, name: t.name, active: t.active }],
+    tenants: [{ id: t.id, name: t.name, active: t.active, plan: t.plan, seats: t.seats, paidUntil: t.paid_until }],
     settings: [settingsFromRow(s, ownerName, logoUrl(s.logo_path, s.updated_at))],
     professionals: (check(professionals) as ProfessionalRow[]).map(professionalFromRow),
     services: (check(services) as ServiceRow[]).map(serviceFromRow),
@@ -94,6 +167,8 @@ export async function loadTenant(tenantId: string, userId: string, version: numb
     blocks: (check(blocks) as TimeBlockRow[]).map(blockFromRow),
     expenses: (check(expenses) as ExpenseRow[]).map(expenseFromRow),
     alerts: [],
+    members: (check(members) as unknown as MemberRow[]).map((m) => memberFromRow(m, m.user_id === userId ? ownerName : 'Pessoa da equipe')),
+    invites: (check(invites) as InviteRow[]).map(inviteFromRow),
   };
 }
 

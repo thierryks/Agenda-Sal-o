@@ -4,16 +4,17 @@ import { Brand, Card, Icon, Screen, Text, type IconName } from '@/components/ui'
 import { useDb, useNow } from '@/data/store';
 import { colors } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
+import { planLabel } from '@/lib/plans';
 
 const THEME_LABEL = { light: 'Claro', dark: 'Escuro', system: 'Automático' } as const;
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
 export default function SettingsHome() {
-  const { settings, scoped } = useDb();
+  const { settings, scoped, me, plan } = useDb();
   const activePros = scoped.professionals.filter((p) => p.active).length;
   const now = useNow();
   const blocks = scoped.blocks.filter((b) => new Date(b.endAt).getTime() >= now).length;
-  const items: { href: '/configuracoes/perfil' | '/configuracoes/equipe' | '/configuracoes/aparencia' | '/configuracoes/agenda' | '/configuracoes/seguranca' | '/bloqueios'; icon: IconName; title: string; detail: string }[] = [
+  const all: { href: '/configuracoes/perfil' | '/configuracoes/equipe' | '/configuracoes/aparencia' | '/configuracoes/agenda' | '/configuracoes/seguranca' | '/configuracoes/acessos' | '/configuracoes/plano' | '/bloqueios'; icon: IconName; title: string; detail: string }[] = [
     { href: '/configuracoes/perfil', icon: 'user', title: 'Perfil e loja', detail: `${settings.ownerName} · ${settings.storeName}${settings.logoUri ? ' · com logo' : ''}` },
     { href: '/configuracoes/equipe', icon: 'users', title: 'Equipe', detail: settings.teamMode === 'solo' ? 'Só eu atendo' : `${activePros} ${activePros === 1 ? 'profissional ativa' : 'profissionais ativas'}` },
     { href: '/configuracoes/aparencia', icon: 'droplet', title: 'Aparência', detail: `Modo ${THEME_LABEL[settings.themeMode].toLowerCase()} · texto ${settings.textScale === 1 ? 'normal' : settings.textScale < 1 ? 'menor' : 'maior'}` },
@@ -24,14 +25,21 @@ export default function SettingsHome() {
       detail: `${settings.openingTime} às ${settings.closingTime} · ${settings.workingWeekdays.map((d) => WEEKDAYS[d]).join(', ')}`,
     },
     { href: '/bloqueios', icon: 'slash', title: 'Bloqueios de horário', detail: blocks ? `${blocks} ${blocks === 1 ? 'bloqueio marcado' : 'bloqueios marcados'}` : 'Folgas, almoço, cursos' },
+    { href: '/configuracoes/acessos', icon: 'shield', title: 'Acessos e permissões', detail: `${plan.used} de ${plan.seats} ${plan.seats === 1 ? 'acesso' : 'acessos'} · quem vê agenda e financeiro` },
+    { href: '/configuracoes/plano', icon: 'credit-card', title: 'Plano', detail: `${planLabel[plan.plan]} · ${plan.seats} ${plan.seats === 1 ? 'pessoa' : 'pessoas'}` },
     { href: '/configuracoes/seguranca', icon: 'lock', title: 'Conta e segurança', detail: 'Trocar senha, sair' },
   ];
+  // Quem não é dona só mexe na própria conta e nos próprios bloqueios.
+  const items = me.isOwner ? all : all.filter((it) => it.href === '/configuracoes/seguranca' || it.href === '/bloqueios');
   return (
     <Screen>
       <Card style={{ gap: 8, backgroundColor: colors.sand, borderColor: colors.sand }}>
         <Text variant="caption">Como aparece no app</Text>
         <Brand />
       </Card>
+      {!me.isOwner ? (
+        <Text variant="caption">As configurações do salão (loja, equipe, aparência, agenda e plano) ficam com a dona da conta.</Text>
+      ) : null}
       <View style={{ gap: 10 }}>
         {items.map((it) => (
           <Pressable key={it.href} onPress={() => openScreen(it.href)} accessibilityRole="button" accessibilityLabel={it.title} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>

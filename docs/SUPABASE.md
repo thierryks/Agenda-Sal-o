@@ -6,6 +6,9 @@ O app hoje guarda tudo no próprio aparelho. Esta pasta já deixa pronto o banco
 
 - `supabase/migrations/20261216220000_init.sql`: as tabelas, as regras e a segurança.
 - `supabase/migrations/20261217000000_equipe_financeiro_bloqueios.sql`: especialidades e cor das profissionais, aparência e regras da agenda nas configurações, pagamento ao concluir, despesas e bloqueios de horário.
+- `supabase/migrations/20261217010000_permissoes_api.sql`: libera as tabelas para quem está logado (o Supabase novo não libera sozinho).
+- `supabase/migrations/20261217020000_planos_equipe_permissoes.sql`: planos (individual e equipe), login próprio para cada pessoa da equipe por convite de e-mail, e permissões de agenda e financeiro.
+- `supabase/migrations/20261217030000_codigos_ativacao.sql`: códigos de ativação e o painel do administrador.
 - `supabase/seed.sql`: os mesmos dados fictícios do app, com datas contadas a partir de hoje.
 - `src/data/supabase/mappers.ts`: converte as tabelas para os tipos do app e de volta.
 
@@ -39,7 +42,7 @@ O esquema foi testado num Postgres 16. A migração e o seed rodam sem erro. Um 
 ## Como subir
 
 1. Crie um projeto em https://supabase.com. A região "South America (São Paulo)" fica mais perto de você.
-2. No painel, abra **SQL Editor** e rode, nesta ordem, os arquivos de `supabase/migrations/` (`20261216220000_init.sql`, depois `20261217000000_equipe_financeiro_bloqueios.sql` e por fim `20261217010000_permissoes_api.sql`).
+2. No painel, abra **SQL Editor** e rode, nesta ordem, os arquivos de `supabase/migrations/` (`20261216220000_init.sql`, depois `20261217000000_equipe_financeiro_bloqueios.sql` `20261217010000_permissoes_api.sql`, `20261217020000_planos_equipe_permissoes.sql` e por fim `20261217030000_codigos_ativacao.sql`). Rode cada arquivo uma vez só.
 3. Para ter os dados de exemplo, rode também `supabase/seed.sql`. Se preferir, comece vazio.
 4. Em **Authentication**, crie seu usuário (e-mail e senha, ou telefone).
 5. Ligue seu usuário à loja de exemplo no SQL Editor, trocando o e-mail:
@@ -49,7 +52,7 @@ O esquema foi testado num Postgres 16. A migração e o seed rodam sem erro. Um 
    select 'a0000000-0000-4000-8000-000000000001', id, 'owner' from auth.users where email = 'SEU_EMAIL';
    ```
 
-   Para uma loja nova, sem os dados de exemplo, o app vai chamar `create_tenant` depois do primeiro login.
+   Para uma loja nova, sem os dados de exemplo, o app pede um código de ativação depois do primeiro login (veja abaixo).
 6. Em **Project Settings → API**, copie a "Project URL" e a chave "anon public".
 
 Com a CLI do Supabase, os passos 2 e 3 viram `supabase link` e depois `supabase db push`. Para testar localmente, use `supabase db reset`, que aplica a migração e o seed.
@@ -58,7 +61,7 @@ Com a CLI do Supabase, os passos 2 e 3 viram `supabase link` e depois `supabase 
 
 O app já usa o projeto `kernfuritiforopstyuv` (endereço e chave pública em `src/data/supabase/config.ts`; dá para trocar com `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY`).
 
-- **Minha conta** (tela de login): entrar, criar conta e recuperar a senha com e-mail. No primeiro acesso o app pede o nome da loja e chama `create_tenant`.
+- **Minha conta** (tela de login): entrar, criar conta e recuperar a senha com e-mail. No primeiro acesso o app pede o código de ativação e o nome da loja (`create_tenant_with_code`) e depois mostra o passo a passo (logo, cores, agenda e equipe).
 - Tudo o que a pessoa faz é salvo na hora no servidor (`src/data/supabase/remote.ts`). Se o servidor recusar (por exemplo, outro aparelho ocupou o horário), aparece um aviso no topo e o app recarrega os dados do servidor.
 - O app guarda uma cópia no aparelho para abrir rápido; os dados de verdade são os do servidor.
 - **Demonstração** continua funcionando sem servidor, com os dados fictícios.
@@ -73,7 +76,27 @@ O app já usa o projeto `kernfuritiforopstyuv` (endereço e chave pública em `s
 2. **Confirmação de e-mail:** por padrão o Supabase manda um link para confirmar a conta antes do primeiro acesso. Para testar mais rápido, dá para desligar em *Authentication > Sign In / Providers > Email > Confirm email*.
 3. **URL do site:** em *Authentication > URL Configuration*, coloque o endereço onde o app web vai ficar publicado (o link de confirmação volta para lá).
 
+## Planos e códigos de ativação
+
+Não há pagamento dentro do app. A cliente paga por fora (Pix, transferência) e você manda um código.
+
+1. **Vire administrador** uma vez só. Crie sua conta no app e rode no SQL Editor, com o seu e-mail:
+
+   ```sql
+   insert into app_admins (user_id) select id from auth.users where email = 'SEU_EMAIL';
+   ```
+
+   Saia e entre de novo. Aparece o **Painel do administrador** (em Mais, ou direto depois de entrar se você ainda não tem salão).
+2. **Gere o código** no painel: plano (Individual ou Equipe com o número de pessoas), validade (1, 3, 6 ou 12 meses) e um lembrete de para quem é. O botão do WhatsApp já monta a mensagem.
+3. **A cliente cria a conta** no app e digita o código na tela "Crie a sua loja". O plano, as vagas e a validade vêm do código. Cada código vale para um salão e só funciona uma vez.
+4. **Equipe:** a dona convida as outras pessoas por e-mail em *Configurações › Acessos e permissões*, até o limite de vagas. Quem foi convidada cria a conta com o mesmo e-mail e entra direto no salão. A dona escolhe, para cada uma, se vê só a própria agenda, a da equipe ou se também marca para as outras, e se vê o financeiro (nada, só o que ela atendeu, ou tudo).
+5. **Renovar ou aumentar vagas:** gere outro código. A dona ativa em *Configurações › Plano*. A validade soma com os dias que ainda faltam. A opção "Só vagas" muda o número de pessoas sem mexer na data.
+6. **Vencimento:** 7 dias antes, a dona vê um aviso no topo do app. Depois que vence, o app mostra só a tela para digitar um novo código (os dados ficam guardados). No painel, a aba **Salões** mostra quem está vencido ou perto de vencer.
+
+O plano, as vagas e a validade só mudam por código: o banco recusa qualquer outra alteração. Os preços de referência mostrados no app ficam em `src/lib/plans.ts`.
+
+O bloqueio por vencimento é feito pelo app. Os dados de um salão vencido continuam protegidos pelas regras de cada loja, mas não são apagados.
+
 ## Próximos passos
 
-- Planos e acesso por loja, convite para profissionais da equipe entrarem com a própria conta.
 - Sincronizar em tempo real entre aparelhos (Supabase Realtime) em vez de só ao abrir e ao salvar.

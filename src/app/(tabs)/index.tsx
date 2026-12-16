@@ -45,16 +45,17 @@ function KpiRow({ children }: { children: ReactNode }) {
 }
 
 export default function Dashboard() {
-  const { scoped, settings } = useDb();
+  const { scoped, settings, me, financeAppointments } = useDb();
+  const money$ = me.financeAccess !== 'none';
   const team = settings.teamMode === 'team';
   const now = useNow();
   const today = todayKey();
   const s = useMemo(() => dashboardSummary(scoped.appointments, scoped.clients, scoped.services, today, now), [scoped, today, now]);
   const monthIncome = useMemo(() => {
-    const f = financeSummary(scoped.appointments, scoped.expenses, periodFor('month', today), today);
+    const f = financeSummary(financeAppointments, [], periodFor('month', today), today);
     return f.income + f.signalIncome;
-  }, [scoped.appointments, scoped.expenses, today]);
-  const firstName = settings.ownerName.split(' ')[0] ?? '';
+  }, [financeAppointments, today]);
+  const firstName = ((me.isOwner ? settings.ownerName : me.name) ?? '').split(' ')[0] ?? '';
   const when = (iso: string) => `${mediumDate(dateKeyOf(iso))}, ${time(iso)}`;
 
   const alerts = [
@@ -89,8 +90,12 @@ export default function Dashboard() {
     { label: 'Nova cliente', icon: 'user-plus', onPress: () => openScreen('/cliente/novo') },
     { label: 'Novo serviço', icon: 'scissors', onPress: () => openScreen({ pathname: '/servico/[id]', params: { id: 'novo' } }) },
     { label: 'Bloquear horário', icon: 'slash', onPress: () => openScreen('/bloqueios/novo') },
-    { label: 'Financeiro', icon: 'dollar-sign', onPress: () => openScreen('/financeiro') },
-    { label: 'Relatórios', icon: 'bar-chart-2', onPress: () => openScreen('/relatorios') },
+    ...(money$
+      ? ([
+          { label: 'Financeiro', icon: 'dollar-sign', onPress: () => openScreen('/financeiro') },
+          { label: 'Relatórios', icon: 'bar-chart-2', onPress: () => openScreen('/relatorios') },
+        ] as const)
+      : []),
   ];
 
   return (
@@ -110,7 +115,7 @@ export default function Dashboard() {
           />
         </KpiRow>
         <KpiRow>
-          <Kpi label="Receita prevista hoje" icon="trending-up" value={money(s.expectedRevenueTodayInCents)} hint="Atendimentos ativos" />
+          {money$ ? <Kpi label="Receita prevista hoje" icon="trending-up" value={money(s.expectedRevenueTodayInCents)} hint="Atendimentos ativos" /> : null}
           <Kpi
             label="Clientes para manutenção"
             icon="refresh-cw"
@@ -121,7 +126,7 @@ export default function Dashboard() {
         </KpiRow>
         <KpiRow>
           <Kpi label="Pagamentos pendentes" icon="alert-circle" value={s.pendingSignals.length} attention={s.pendingSignals.length > 0} hint={`Sinais em aberto: ${money(s.pendingSignalsInCents)}`} />
-          <Kpi label="Recebido este mês" icon="dollar-sign" value={money(monthIncome)} hint="Abrir financeiro" onPress={() => openScreen('/financeiro')} />
+          {money$ ? <Kpi label="Recebido este mês" icon="dollar-sign" value={money(monthIncome)} hint={me.financeAccess === 'own' ? 'Seus atendimentos' : 'Abrir financeiro'} onPress={() => openScreen('/financeiro')} /> : null}
         </KpiRow>
       </View>
 

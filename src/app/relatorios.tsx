@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { BarList, Columns, Stat, StatRow } from '@/components/Bars';
-import { Card, CardHeader, ChipGroup, Screen, Text } from '@/components/ui';
+import { Card, CardHeader, ChipGroup, EmptyState, Screen, Text } from '@/components/ui';
 import { useDb } from '@/data/store';
 import { mediumDate, money, todayKey } from '@/lib/format';
 import { periodFor, periodLabel, reportSummary, type PeriodPreset } from '@/lib/rules';
@@ -14,16 +14,25 @@ const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 
 export default function ReportsScreen() {
-  const { scoped, settings } = useDb();
+  const { scoped, settings, financeAppointments, me } = useDb();
   const today = todayKey();
   const [preset, setPreset] = useState<PeriodPreset>('30d');
   const period = useMemo(() => periodFor(preset, today), [preset, today]);
-  const r = useMemo(() => reportSummary(scoped.appointments, scoped.clients, period), [scoped.appointments, scoped.clients, period]);
+  const r = useMemo(() => reportSummary(financeAppointments, scoped.clients, period), [financeAppointments, scoped.clients, period]);
   const busiestDay = r.weekdayCounts.indexOf(Math.max(...r.weekdayCounts));
   const team = settings.teamMode === 'team';
 
+  if (me.financeAccess === 'none') {
+    return (
+      <Screen>
+        <EmptyState icon="lock" title="Relatórios fechados" description="A dona do salão não liberou os números do salão para a sua conta." />
+      </Screen>
+    );
+  }
+
   return (
     <Screen padBottom={48}>
+      {me.financeAccess === 'own' ? <Text variant="caption">Números só dos seus atendimentos.</Text> : null}
       <ChipGroup options={PRESETS.map((p) => ({ value: p, label: periodLabel[p] }))} value={preset} onChange={setPreset} />
       <Text variant="caption">
         {mediumDate(period.from)} a {mediumDate(period.to)}

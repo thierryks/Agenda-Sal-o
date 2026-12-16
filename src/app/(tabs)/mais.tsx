@@ -16,7 +16,8 @@ const tools: { label: string; icon: IconName; description: string; href: '/finan
 ];
 
 export default function MoreScreen() {
-  const { settings, signOut, resetDemo, cloud, session, refresh } = useDb();
+  const { settings, signOut, resetDemo, cloud, session, refresh, me } = useDb();
+  const shownTools = tools.filter((t) => (t.href === '/financeiro' || t.href === '/relatorios' ? me.financeAccess !== 'none' : t.href.startsWith('/configuracoes') ? me.isOwner : true));
   const [refreshing, setRefreshing] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   return (
@@ -26,17 +27,18 @@ export default function MoreScreen() {
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Logo size={48} />
           <View style={{ flex: 1 }}>
-            <Text variant="title">{settings.ownerName}</Text>
+            <Text variant="title">{(me.isOwner ? settings.ownerName : me.name) || settings.ownerName}</Text>
             <Text variant="small">{settings.storeName}</Text>
           </View>
           <Icon name="chevron-right" />
         </Card>
       </Pressable>
       <Button label="Configurações" icon="settings" variant="secondary" onPress={() => openScreen('/configuracoes')} />
+      {session?.isAdmin ? <Button label="Painel do administrador" icon="shield" variant="secondary" onPress={() => openScreen('/admin')} /> : null}
 
       <View style={{ gap: 10 }}>
         <Text variant="heading">Gestão</Text>
-        {tools.map((t) => (
+        {shownTools.map((t) => (
           <Pressable key={t.label} onPress={() => openScreen(t.href)} accessibilityRole="button" accessibilityLabel={t.label} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
             <Card style={{ flexDirection: 'row', gap: 12, alignItems: 'center', padding: 14 }}>
               <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.sand, alignItems: 'center', justifyContent: 'center' }}>

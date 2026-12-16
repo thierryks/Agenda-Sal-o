@@ -14,13 +14,13 @@ import { openScreen } from '@/lib/nav';
 type Item = { kind: 'apt'; a: Appointment; at: number } | { kind: 'free'; start: number; end: number; at: number } | { kind: 'block'; b: TimeBlock; start: number; end: number; at: number };
 
 export default function AgendaScreen() {
-  const { scoped, bookableProfessionals, settings, removeBlock } = useDb();
+  const { scoped, visibleProfessionals: shown, settings, removeBlock, me } = useDb();
   const solo = settings.teamMode === 'solo';
   const today = todayKey();
   const [day, setDay] = useState(today);
-  const [pickedProf, setProf] = useState<string>(bookableProfessionals[0]?.id ?? 'all');
+  const [pickedProf, setProf] = useState<string>((shown.find((p) => p.id === me.professionalId) ?? shown[0])?.id ?? 'all');
   // No modo individual (ou se a profissional escolhida saiu da equipe), mostra quem atende.
-  const prof = solo || (pickedProf !== 'all' && !bookableProfessionals.some((p) => p.id === pickedProf)) ? (bookableProfessionals[0]?.id ?? 'all') : pickedProf;
+  const prof = solo || (pickedProf !== 'all' && !shown.some((p) => p.id === pickedProf)) ? (shown[0]?.id ?? 'all') : pickedProf;
   const [status, setStatus] = useState<AgendaStatusFilter>('all');
   const [removing, setRemoving] = useState<TimeBlock | null>(null);
 
@@ -42,7 +42,7 @@ export default function AgendaScreen() {
         list.push({ kind: 'block', b, start: r.start, end: r.end, at: r.start });
       }
     }
-    if (prof !== 'all' && !closed && status === 'all') {
+    if (prof !== 'all' && me.canEditFor(prof) && !closed && status === 'all') {
       const nowMin = day === today ? new Date().getHours() * 60 + new Date().getMinutes() : -1;
       const pastDay = day < today;
       if (!pastDay) {
@@ -53,18 +53,21 @@ export default function AgendaScreen() {
       }
     }
     return list.sort((x, y) => x.at - y.at || (x.kind === 'free' ? 1 : -1));
-  }, [dayApts, dayBlocks, prof, status, closed, day, today]);
+  }, [dayApts, dayBlocks, prof, status, closed, day, today, me]);
   const profName = (id: string | null) => (id ? (scoped.professionals.find((p) => p.id === id)?.name ?? 'Profissional') : 'Todo o studio');
 
+  // Quem só vê a agenda da equipe marca para si mesma.
+  const bookFor = prof !== 'all' && me.canEditFor(prof) ? prof : me.isOwner ? undefined : me.professionalId;
+  const canBlock = (b: TimeBlock) => me.isOwner || (b.professionalId !== null && b.professionalId === me.professionalId);
   const newBooking = (time?: string) =>
-    openScreen({ pathname: '/agendamento/novo', params: { data: day, ...(time ? { hora: time } : {}), ...(prof !== 'all' ? { profissional: prof } : {}) } });
+    openScreen({ pathname: '/agendamento/novo', params: { data: day, ...(time ? { hora: time } : {}), ...(bookFor ? { profissional: bookFor } : {}) } });
 
   return (
     <TabScreen overlay={<Fab label="Novo agendamento" onPress={() => newBooking()} />}>
       <PageHeader
         title="Agenda"
         description={solo ? 'Horários do dia em ordem, com os intervalos livres.' : 'Horários do dia em ordem, com os intervalos livres da profissional escolhida.'}
-        right={<Button label="Bloquear" icon="slash" size="sm" variant="secondary" onPress={() => openScreen({ pathname: '/bloqueios/novo', params: { data: day, ...(prof !== 'all' && !solo ? { profissional: prof } : {}) } })} />}
+        right={<Button label="Bloquear" icon="slash" size="sm" variant="secondary" onPress={() => openScreen({ pathname: '/bloqueios/novo', params: { data: day, ...(bookFor && !solo ? { profissional: bookFor } : {}) } })} />}
       />
 
       <View style={{ gap: 12 }}>
@@ -79,8 +82,8 @@ export default function AgendaScreen() {
             <Button label="Voltar para hoje" variant="link" size="sm" onPress={() => setDay(today)} />
           </View>
         ) : null}
-        {!solo && bookableProfessionals.length > 0 ? (
-          <ChipGroup options={[...bookableProfessionals.map((p) => ({ value: p.id, label: p.name })), { value: 'all', label: 'Todas' }]} value={prof} onChange={setProf} />
+        {!solo && shown.length > (me.agendaAccess === 'own' ? 1 : 0) ? (
+          <ChipGroup options={[...shown.map((p) => ({ value: p.id, label: p.name })), { value: 'all', label: 'Todas' }]} value={prof} onChange={setProf} />
         ) : null}
         <ChipGroup options={agendaStatusFilters} value={status} onChange={setStatus} />
       </View>
@@ -109,6 +112,7 @@ export default function AgendaScreen() {
                 <AppointmentRow a={it.a} showProfessional={prof === 'all' && !solo} />
               ) : it.kind === 'block' ? (
                 <Pressable
+                  disabled={!canBlock(it.b)}
                   onPress={() => setRemoving(it.b)}
                   accessibilityLabel={`Bloqueado das ${hhmm(it.start)} às ${hhmm(it.end)}: ${it.b.reason}. Toque para liberar.`}
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, opacity: pressed ? 0.7 : 1 })}
