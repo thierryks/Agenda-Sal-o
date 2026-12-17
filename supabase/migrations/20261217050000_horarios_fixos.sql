@@ -1,7 +1,8 @@
 -- Etapa 7: horários fixos (ex.: almoço todo dia), que se repetem nos dias escolhidos
 -- enquanto estiverem ligados. Valem para uma profissional ou para o studio todo.
+-- Pode rodar mais de uma vez sem problema.
 
-create table recurring_blocks (
+create table if not exists recurring_blocks (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references tenants (id) on delete cascade,
   professional_id uuid references professionals (id) on delete cascade,
@@ -13,19 +14,23 @@ create table recurring_blocks (
   active boolean not null default true,
   created_at timestamptz not null default now()
 );
-create index recurring_blocks_tenant on recurring_blocks (tenant_id) where active;
+create index if not exists recurring_blocks_tenant on recurring_blocks (tenant_id) where active;
 alter table recurring_blocks enable row level security;
 
 -- Mesmas regras dos bloqueios de um dia: a dona mexe em todos; cada uma, nos seus.
+drop policy if exists "horários fixos: ver" on recurring_blocks;
 create policy "horários fixos: ver" on recurring_blocks for select using (
   is_member(tenant_id) and (professional_id is null or professional_id = member_professional(tenant_id) or member_agenda_access(tenant_id) in ('view_team', 'edit_team'))
 );
+drop policy if exists "horários fixos: criar" on recurring_blocks;
 create policy "horários fixos: criar" on recurring_blocks for insert with check (
   is_owner(tenant_id) or (is_member(tenant_id) and professional_id = member_professional(tenant_id))
 );
+drop policy if exists "horários fixos: alterar" on recurring_blocks;
 create policy "horários fixos: alterar" on recurring_blocks for update
   using (is_owner(tenant_id) or (is_member(tenant_id) and professional_id = member_professional(tenant_id)))
   with check (is_owner(tenant_id) or (is_member(tenant_id) and professional_id = member_professional(tenant_id)));
+drop policy if exists "horários fixos: apagar" on recurring_blocks;
 create policy "horários fixos: apagar" on recurring_blocks for delete using (
   is_owner(tenant_id) or (is_member(tenant_id) and professional_id = member_professional(tenant_id))
 );
