@@ -45,7 +45,7 @@ export function goTab(href: '/' | '/agenda' | '/clientes' | '/servicos' | '/mais
 }
 
 /** Volta para a tela anterior; se a página foi aberta direto pelo link, vai para `fallback`. */
-export function goBack(fallback: '/financeiro' | '/bloqueios' | '/agenda') {
+export function goBack(fallback: '/financeiro' | '/bloqueios' | '/agenda' | '/configuracoes') {
   if (router.canGoBack()) router.back();
   else router.replace(fallback);
 }

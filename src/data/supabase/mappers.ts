@@ -132,6 +132,8 @@ export interface TenantSettingsRow {
   new_client_days: number;
   confirm_destructive: boolean;
   onboarding_done: boolean;
+  message_templates: Record<string, string> | null;
+  pix_key: string | null;
   updated_at: string;
 }
 
@@ -351,6 +353,8 @@ export const settingsFromRow = (r: TenantSettingsRow, ownerName: string, logoUrl
   newClientDays: r.new_client_days,
   confirmDestructive: r.confirm_destructive,
   onboardingDone: r.onboarding_done ?? true,
+  messageTemplates: r.message_templates ?? {},
+  pixKey: r.pix_key ?? '',
   updatedAt: r.updated_at,
 });
 
@@ -377,6 +381,8 @@ export const settingsToRow = (s: StoreSettings): Omit<TenantSettingsRow, 'logo_p
   new_client_days: s.newClientDays,
   confirm_destructive: s.confirmDestructive,
   onboarding_done: s.onboardingDone,
+  message_templates: s.messageTemplates ?? {},
+  pix_key: s.pixKey ?? '',
 });
 
 /** O Postgres rejeita horário sobreposto com este código (exclusion constraint). */

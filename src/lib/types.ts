@@ -240,6 +240,10 @@ export interface StoreSettings {
   confirmDestructive: boolean;
   /** A dona já passou pelo passo a passo do primeiro acesso. */
   onboardingDone: boolean;
+  /** Textos das mensagens de WhatsApp (vazio = texto padrão, ver lib/messages.ts). */
+  messageTemplates?: Partial<Record<'booked' | 'confirm' | 'reminder' | 'signal' | 'payment', string>>;
+  /** Chave Pix que vai na mensagem de pedir sinal. */
+  pixKey?: string;
   updatedAt: string;
 }
 

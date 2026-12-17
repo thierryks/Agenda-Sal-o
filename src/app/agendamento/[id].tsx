@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { MoneyInput } from '@/components/MoneyInput';
+import { WhatsAppMessages } from '@/components/WhatsAppMessages';
 import { Button, Card, ChipGroup, ConfirmDialog, Divider, EmptyState, Field, Icon, InfoRow, Screen, Sheet, StatusBadge, Text } from '@/components/ui';
 import { useDb } from '@/data/store';
 import { capitalize, dateKeyOf, longDate, money, shortDate, time } from '@/lib/format';
@@ -81,6 +82,8 @@ export default function AppointmentDetail() {
           ) : null}
         </Card>
       ) : null}
+
+      {me.canEditFor(a.professionalId) ? <WhatsAppMessages appointment={a} /> : null}
 
       {!me.canEditFor(a.professionalId) ? (
         <Text variant="caption">Você pode ver este horário, mas só {a.professionalName} ou a dona do salão mudam o status.</Text>

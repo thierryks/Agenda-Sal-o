@@ -7,9 +7,10 @@ import { useDb } from '@/data/store';
 import { alpha, colors, fs } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
 
-const tools: { label: string; icon: IconName; description: string; href: '/financeiro' | '/relatorios' | '/bloqueios' | '/configuracoes/equipe' | '/configuracoes/agenda' }[] = [
+const tools: { label: string; icon: IconName; description: string; href: '/financeiro' | '/relatorios' | '/lembretes' | '/bloqueios' | '/configuracoes/equipe' | '/configuracoes/agenda' }[] = [
   { label: 'Financeiro', icon: 'dollar-sign', description: 'Entradas, despesas, sinais e formas de pagamento.', href: '/financeiro' },
   { label: 'Relatórios', icon: 'bar-chart-2', description: 'Atendimentos por período, serviços mais feitos, faltas e cancelamentos.', href: '/relatorios' },
+  { label: 'Lembretes no WhatsApp', icon: 'message-circle', description: 'Mande lembrete, confirmação e sinal para as clientes de amanhã ou de hoje.', href: '/lembretes' },
   { label: 'Bloquear horário', icon: 'slash', description: 'Folga, almoço, curso ou imprevisto.', href: '/bloqueios' },
   { label: 'Equipe', icon: 'users', description: 'Profissionais, especialidades e modo individual.', href: '/configuracoes/equipe' },
   { label: 'Horário do studio', icon: 'clock', description: 'Abertura, fechamento, dias e regras da agenda.', href: '/configuracoes/agenda' },

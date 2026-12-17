@@ -89,6 +89,7 @@ export default function Dashboard() {
     { label: 'Novo agendamento', icon: 'calendar', onPress: () => openScreen('/agendamento/novo') },
     { label: 'Nova cliente', icon: 'user-plus', onPress: () => openScreen('/cliente/novo') },
     { label: 'Novo serviço', icon: 'scissors', onPress: () => openScreen({ pathname: '/servico/[id]', params: { id: 'novo' } }) },
+    { label: 'Lembretes', icon: 'message-circle', onPress: () => openScreen('/lembretes') },
     { label: 'Bloquear horário', icon: 'slash', onPress: () => openScreen('/bloqueios/novo') },
     ...(money$
       ? ([
