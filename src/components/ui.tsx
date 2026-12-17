@@ -60,18 +60,40 @@ function variantColor(v: Variant): string {
 
 // Marca ------------------------------------------------------------------
 
+/** Marca do app (antes de entrar, ou quando o salão ainda não tem nome nem logo). */
+export const APP_NAME = 'Agenda de Salão';
+
+export function AppIcon({ size = 44 }: { size?: number }) {
+  return (
+    <View style={{ width: size, height: size, borderRadius: size * 0.24, backgroundColor: '#5b4a3b', alignItems: 'center', justifyContent: 'center' }}>
+      <Feather name="calendar" size={size * 0.52} color="#d4af37" />
+    </View>
+  );
+}
+
+export function AppBrand() {
+  return (
+    <View style={{ alignItems: 'center', gap: 10 }}>
+      <AppIcon size={72} />
+      <RNText style={{ fontFamily: fonts.display, fontSize: 20, letterSpacing: 2, color: colors.brown }}>{APP_NAME.toUpperCase()}</RNText>
+    </View>
+  );
+}
+
 function Monogram({ size }: { size: number }) {
+  const initials = monogramOf(useDb().settings.storeName);
+  if (!initials) return <AppIcon size={size} />;
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <RNText style={{ fontFamily: fonts.display, fontSize: size * 0.55, color: colors.gold, letterSpacing: -2 }}>{monogramOf(useDb().settings.storeName)}</RNText>
+      <RNText style={{ fontFamily: fonts.display, fontSize: size * 0.55, color: colors.gold, letterSpacing: -2 }}>{initials}</RNText>
       <View style={{ position: 'absolute', bottom: size * 0.12, width: size * 0.7, height: 1.2, backgroundColor: colors.gold, borderRadius: 1, transform: [{ rotate: '-6deg' }] }} />
     </View>
   );
 }
 
 function monogramOf(name: string) {
-  const parts = name.split(' ').filter((p) => p.length > 2);
-  return (parts.slice(0, 2).map((p) => p[0]).join('') || name.slice(0, 2)).toUpperCase();
+  const parts = name.trim().split(' ').filter((p) => p.length > 2);
+  return (parts.slice(0, 2).map((p) => p[0]).join('') || name.trim().slice(0, 2)).toUpperCase();
 }
 
 /** Logo da loja: a imagem enviada em Configurações ou o monograma com as iniciais. */

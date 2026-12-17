@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { newId } from '@/lib/format';
 import { endAtFor, findBlockConflicts, findConflicts, nextStatuses, sortByStart } from '@/lib/rules';
 import type { ActivationCode, AdminTenant, AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, DbState, Expense, FinanceAccess, Invite, Member, PaymentMethod, PlanId, Professional, Service, StoreSettings, TimeBlock } from '@/lib/types';
-import { createSeed, DB_VERSION, defaultSettings, TENANT_ID } from './seed';
+import { createSeed, DB_VERSION, defaultSettings, emptyDb, TENANT_ID } from './seed';
 import { supabase } from './supabase/client';
 import * as remote from './supabase/remote';
 
@@ -265,7 +265,7 @@ const DbContext = createContext<DbContextValue | null>(null);
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [db, setDb] = useState<DbState>(() => createSeed());
+  const [db, setDb] = useState<DbState>(() => emptyDb());
   // Referência sempre atual para validações síncronas.
   const dbRef = useRef(db);
   useLayoutEffect(() => {
@@ -305,16 +305,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
                 .catch((err) => setSyncError(`Não deu para atualizar do servidor. ${friendlyError(err)}`));
             }
           }
-        } else {
-          const rawDb = await AsyncStorage.getItem(DB_KEY);
-          if (rawDb) {
-            const migrated = migrate(JSON.parse(rawDb));
-            if (migrated) setDb(migrated);
-          }
-          if (saved) setSession({ ...saved, mode: 'demo' });
+        } else if (saved) {
+          // A demonstração saiu do app: quem estava nela volta para o login.
+          await AsyncStorage.multiRemove([SESSION_KEY, DB_KEY]);
         }
       } catch {
-        // Dados corrompidos: segue com a demonstração.
+        // Dados corrompidos: começa pelo login.
       } finally {
         loaded.current = true;
         setReady(true);
@@ -324,7 +320,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   // Grava no aparelho com um pequeno atraso, para não travar a tela a cada toque.
   // A demonstração e a conta on-line ficam em lugares separados.
-  const storeKey = session?.mode === 'cloud' ? (session.needsStore ? null : CLOUD_KEY) : DB_KEY;
+  const storeKey = session?.mode === 'cloud' ? (session.needsStore ? null : CLOUD_KEY) : session ? DB_KEY : null;
   useEffect(() => {
     if (!loaded.current || !storeKey) return;
     const t = setTimeout(() => {
@@ -371,10 +367,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /** Na conta on-line, grava no servidor sem travar a tela. Se falhar, avisa e recarrega do servidor. */
+  // Uma gravação por vez, na ordem em que a pessoa fez (ex.: cadastrar a profissional antes do convite dela).
+  const queueRef = useRef<Promise<unknown>>(Promise.resolve());
   const push = useCallback(
     (task: () => Promise<unknown>) => {
       if (!cloudRef.current) return;
-      task().catch((err) => {
+      queueRef.current = queueRef.current.then(task).catch((err) => {
         setSyncError(`Não foi possível salvar no servidor. ${friendlyError(err)}`);
         refresh().catch(() => {});
       });
@@ -386,17 +384,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (cloudRef.current || session?.mode === 'cloud') {
       cloudRef.current = null;
       await supabase.auth.signOut().catch(() => {});
-      // Volta para a demonstração guardada no aparelho.
-      let demo = createSeed();
-      try {
-        const raw = await AsyncStorage.getItem(DB_KEY);
-        const migrated = raw ? migrate(JSON.parse(raw)) : null;
-        if (migrated) demo = migrated;
-      } catch {
-        // usa os dados de exemplo
-      }
-      dbRef.current = demo;
-      setDb(demo);
+      // Não deixa os dados da loja na tela de login.
+      const empty = emptyDb();
+      dbRef.current = empty;
+      setDb(empty);
     }
     await AsyncStorage.removeItem(SESSION_KEY);
     setSyncError(null);

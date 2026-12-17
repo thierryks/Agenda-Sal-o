@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { TabScreen } from '@/components/shared';
-import { Button, Card, ConfirmDialog, Icon, Logo, PageHeader, Text, type IconName } from '@/components/ui';
+import { Button, Card, Icon, Logo, PageHeader, Text, type IconName } from '@/components/ui';
 import { useDb } from '@/data/store';
-import { alpha, colors, fs } from '@/lib/theme';
+import { colors } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
 
 const tools: { label: string; icon: IconName; description: string; href: '/financeiro' | '/relatorios' | '/lembretes' | '/bloqueios' | '/configuracoes/equipe' | '/configuracoes/agenda' }[] = [
@@ -17,10 +17,9 @@ const tools: { label: string; icon: IconName; description: string; href: '/finan
 ];
 
 export default function MoreScreen() {
-  const { settings, signOut, resetDemo, cloud, session, refresh, me } = useDb();
+  const { settings, signOut, cloud, session, refresh, me } = useDb();
   const shownTools = tools.filter((t) => (t.href === '/financeiro' || t.href === '/relatorios' ? me.financeAccess !== 'none' : t.href.startsWith('/configuracoes') ? me.isOwner : true));
   const [refreshing, setRefreshing] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
   return (
     <TabScreen>
       <PageHeader title="Mais" />
@@ -73,28 +72,11 @@ export default function MoreScreen() {
           <Button label="Sair" icon="log-out" variant="ghost" onPress={signOut} />
         </View>
       ) : (
-      <View style={{ gap: 10 }}>
-        <Text variant="heading">Demonstração</Text>
-        <Text variant="small">Os dados ficam salvos neste aparelho. Você pode voltar aos dados fictícios de exemplo a qualquer momento.</Text>
-        <Button label="Restaurar dados de exemplo" icon="rotate-ccw" variant="secondary" onPress={() => setConfirmReset(true)} />
         <Button label="Sair" icon="log-out" variant="ghost" onPress={signOut} />
-      </View>
       )}
 
-      <Text variant="script" style={{ fontSize: fs(24), textAlign: 'center', marginTop: 8, color: alpha(colors.brown, 0.75) }}>Voltado para a beleza na naturalidade.</Text>
+      <Text variant="caption" style={{ textAlign: 'center', marginTop: 8 }}>Agenda de Salão</Text>
 
-      <ConfirmDialog
-        visible={confirmReset}
-        title="Restaurar dados de exemplo?"
-        description="Todos os agendamentos, clientes e serviços que você criou neste aparelho serão apagados e substituídos pelos dados fictícios. Suas configurações (nome, cores e logo) continuam."
-        confirmLabel="Restaurar"
-        danger
-        onCancel={() => setConfirmReset(false)}
-        onConfirm={() => {
-          resetDemo();
-          setConfirmReset(false);
-        }}
-      />
     </TabScreen>
   );
 }

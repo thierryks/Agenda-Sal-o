@@ -1,17 +1,15 @@
-# Agenda Letícia Mariana Beauty
+# Agenda de Salão
 
-App de agenda e gestão para studio de extensão de cílios. Um só código em **Expo (React Native)** que roda:
+App de agenda e gestão para salões de beleza (cílios, unhas, cabelo, estética). Cada salão entra com a própria conta e usa o seu nome, logo e cores. Um só código em **Expo (React Native)** que roda:
 
 - no **navegador do celular** (versão web),
 - no **Expo Go** (Android e iPhone),
 - como **APK** para instalar no Android (via EAS Build).
 
-> Ambiente de demonstração: clientes, horários e valores são fictícios.
-> Acesso demo: telefone **(21) 90000-0000**, senha **cilios2026** (tem um botão "Preencher acesso demo" no login).
 
 ## O que já tem
 
-- **Login**: *Minha conta* (e-mail e senha no Supabase, com criação da loja no primeiro acesso e recuperação de senha por código) ou *Demonstração* (telefone e senha, dados fictícios no aparelho).
+- **Login**: e-mail e senha no Supabase, com criação do salão por código de ativação no primeiro acesso.
 - **Início**: indicadores do dia, agenda de hoje, alertas (sinais pendentes, aguardando confirmação) e atalhos.
 - **Agenda**: dia a dia, por profissional, filtros de status e **intervalos livres** (toque para marcar).
 - **Novo agendamento**: só mostra horários livres, contando o **tempo de preparo**; bloqueia conflito; sinal; origem.
@@ -27,11 +25,11 @@ App de agenda e gestão para studio de extensão de cílios. Um só código em *
 - **Bloquear horário**: folga, almoço, curso ou dia inteiro, para uma profissional ou para o studio todo. Some dos horários livres.
 - **Financeiro**: ao concluir, registra quanto e como a cliente pagou (Pix, dinheiro, cartão). Entradas, sinais recebidos, despesas por categoria, saldo, a receber e ticket médio por período.
 - **Relatórios**: agendamentos, faturamento, cancelamentos e faltas, serviços mais feitos, por profissional, dias e horários mais cheios, clientes novas e que voltaram, como marcaram.
-- **Recuperar senha**: na conta on-line, por link no e-mail (abre a tela "Criar nova senha"). Na demonstração volta para a senha inicial.
+- **Recuperar senha**: na conta on-line, por link no e-mail (abre a tela "Criar nova senha").
 - **Planos e equipe**: o salão é ativado com um **código de ativação** (plano Individual ou Equipe, número de pessoas e validade). A dona convida a equipe por e-mail e escolhe o que cada pessoa vê na agenda e no financeiro. Aviso 7 dias antes de vencer e bloqueio quando vence.
 - **Mensagens de WhatsApp**: no horário, botões que abrem o WhatsApp da cliente com o texto pronto (horário marcado, pedir confirmação, lembrete, pedir sinal com a chave Pix, pagamento recebido). Em *Mais › Lembretes no WhatsApp*, a lista de amanhã ou de hoje para mandar em sequência. Os textos são editáveis em *Configurações › Mensagens de WhatsApp*. Sem API paga: você confere e toca em enviar.
 - **Painel do administrador**: para o dono do sistema gerar códigos, mandar pelo WhatsApp e ver os salões e as validades. Veja [docs/SUPABASE.md](docs/SUPABASE.md#planos-e-códigos-de-ativação).
-- Os dados ficam **salvos no aparelho** (AsyncStorage / localStorage no navegador). Em "Mais" dá para restaurar os dados de exemplo.
+- Os dados ficam **no servidor (Supabase)**, com uma cópia no aparelho para abrir rápido.
 
 Em breve: fotos/anamnese.
 

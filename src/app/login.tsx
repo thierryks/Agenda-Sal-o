@@ -3,10 +3,9 @@ import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Banner, Brand, Button, ChipGroup, Field, Icon, Input, Logo, Text } from '@/components/ui';
-import { DEMO_LOGIN, friendlyError, useDb, ValidationError } from '@/data/store';
-import { formatPhone, maskPhone, normalizePhone } from '@/lib/format';
-import { alpha, colors, fs } from '@/lib/theme';
+import { AppBrand, Banner, Button, Field, Icon, Input, Text } from '@/components/ui';
+import { friendlyError, useDb } from '@/data/store';
+import { colors, fs } from '@/lib/theme';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -193,122 +192,19 @@ function AccountLogin() {
 }
 
 /** Demonstração: dados fictícios, só neste aparelho. */
-function DemoLogin() {
-  const { signIn, resetPassword } = useDb();
-  const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
-  const [errors, setErrors] = useState<{ phone?: string; password?: string }>({});
-  const [formError, setFormError] = useState<string | null>(null);
-  const [forgot, setForgot] = useState(false);
-  const [recover, setRecover] = useState<{ ok?: string; error?: string } | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  async function submit() {
-    const e: typeof errors = {};
-    const normalized = normalizePhone(phone);
-    if (!phone.trim()) e.phone = 'Informe seu telefone.';
-    else if (!normalized) e.phone = 'Telefone inválido. Use DDD + número, ex.: (21) 99999-0000.';
-    if (!password) e.password = 'Informe sua senha.';
-    else if (password.length < 8) e.password = 'A senha precisa ter pelo menos 8 caracteres.';
-    setErrors(e);
-    setFormError(null);
-    if (Object.keys(e).length || !normalized) return;
-    setLoading(true);
-    try {
-      await signIn(normalized, password);
-    } catch (err) {
-      setFormError(err instanceof ValidationError ? err.message : 'Não foi possível entrar agora. Tente de novo.');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return (
-    <View style={{ gap: 16 }}>
-      <View>
-        <Text variant="display" style={{ fontSize: fs(22) }}>Demonstração</Text>
-        <Text variant="small" style={{ marginTop: 4 }}>Clientes e horários fictícios, salvos só neste aparelho. Bom para testar à vontade.</Text>
-      </View>
-
-      {formError ? <Banner title={formError} /> : null}
-
-      <Field label="Telefone" error={errors.phone}>
-        <Input value={phone} onChangeText={(t) => setPhone(maskPhone(t))} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" placeholder="(21) 99999-0000" invalid={!!errors.phone} editable={!loading} />
-      </Field>
-
-      <Field label="Senha" error={errors.password}>
-        <PasswordInput value={password} onChangeText={setPassword} invalid={!!errors.password} editable={!loading} onSubmitEditing={submit} />
-      </Field>
-
-      <View style={{ alignItems: 'flex-end', marginTop: -8 }}>
-        <Button label="Esqueci a senha da demonstração" variant="link" size="sm" onPress={() => setForgot((f) => !f)} />
-      </View>
-      {forgot ? (
-        <View style={{ backgroundColor: alpha(colors.sand, 0.7), borderRadius: 12, padding: 14, gap: 10 }}>
-          <Text variant="small" style={{ color: colors.ink }}>Confirme o telefone da demonstração e a senha volta para a inicial.</Text>
-          <Button
-            label="Voltar para a senha inicial"
-            variant="secondary"
-            onPress={async () => {
-              try {
-                await resetPassword(DEMO_LOGIN.phone);
-                setPhone(formatPhone(DEMO_LOGIN.phone));
-                setPassword(DEMO_LOGIN.password);
-                setRecover({ ok: 'Pronto! A senha voltou para a inicial e já está preenchida.' });
-              } catch (err) {
-                setRecover({ error: friendlyError(err) });
-              }
-            }}
-          />
-          {recover?.error ? <Text variant="small" style={{ color: colors.clay }}>{recover.error}</Text> : null}
-          {recover?.ok ? <Text variant="small" style={{ color: colors.sage }}>{recover.ok}</Text> : null}
-        </View>
-      ) : null}
-
-      <Button label={loading ? 'Entrando…' : 'Entrar na demonstração'} size="lg" onPress={submit} loading={loading} />
-      <View style={{ gap: 6 }}>
-        <Text variant="caption">
-          Acesso demo: {formatPhone(DEMO_LOGIN.phone)} · senha inicial {DEMO_LOGIN.password}
-        </Text>
-        <Button
-          label="Preencher acesso demo"
-          variant="secondary"
-          size="sm"
-          onPress={() => {
-            setPhone(formatPhone(DEMO_LOGIN.phone));
-            setPassword(DEMO_LOGIN.password);
-          }}
-        />
-      </View>
-    </View>
-  );
-}
-
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
-  const [mode, setMode] = useState<'account' | 'demo'>('account');
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
         <View style={{ width: '100%', maxWidth: 400, alignSelf: 'center', gap: 20 }}>
           <View style={{ alignItems: 'center', backgroundColor: colors.sand, borderRadius: 20, paddingVertical: 28, gap: 6 }}>
-            <Logo size={84} />
-            <Brand />
-            <Text variant="script" style={{ marginTop: 10, textAlign: 'center' }}>Mais do que cílios, é autoestima.</Text>
+            <AppBrand />
+            <Text variant="small" style={{ marginTop: 6, textAlign: 'center', paddingHorizontal: 16 }}>Agenda, clientes e financeiro do seu salão num só lugar.</Text>
           </View>
 
-          <ChipGroup
-            wrap
-            options={[
-              { value: 'account', label: 'Minha conta' },
-              { value: 'demo', label: 'Demonstração' },
-            ]}
-            value={mode}
-            onChange={setMode}
-          />
-
-          {mode === 'account' ? <AccountLogin /> : <DemoLogin />}
+          <AccountLogin />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

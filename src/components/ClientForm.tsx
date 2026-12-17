@@ -141,7 +141,7 @@ export function ClientForm({ client }: { client?: Client }) {
         <Input value={form.emergencyContact} onChangeText={(v) => set('emergencyContact', v)} maxLength={120} />
       </Field>
       <Field label="Observações" optional>
-        <Input value={form.notes} onChangeText={(v) => set('notes', v)} multiline maxLength={1000} placeholder="Preferências de horário, estilo de cílios, etc." />
+        <Input value={form.notes} onChangeText={(v) => set('notes', v)} multiline maxLength={1000} placeholder="Preferências de horário, estilo, etc." />
       </Field>
 
       <View style={{ borderRadius: 14, borderWidth: 1, borderColor: 'rgba(108,76,103,0.3)', backgroundColor: 'rgba(239,229,237,0.5)', padding: 14, gap: 10 }}>

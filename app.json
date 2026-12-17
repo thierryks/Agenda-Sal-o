@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Letícia Mariana Beauty",
+    "name": "Agenda de Salão",
     "slug": "leticia-mariana-beauty",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -23,8 +23,8 @@
     "web": {
       "favicon": "./assets/favicon.png",
       "output": "single",
-      "name": "Letícia Mariana Beauty",
-      "shortName": "LM Beauty",
+      "name": "Agenda de Salão",
+      "shortName": "Agenda",
       "themeColor": "#f9f8f4",
       "backgroundColor": "#f9f8f4",
       "lang": "pt-BR"

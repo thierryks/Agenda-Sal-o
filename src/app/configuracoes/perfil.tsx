@@ -51,7 +51,7 @@ export default function ProfileSettings() {
       <Field label="Nome da loja" error={errors.storeName}>
         <Input value={storeName} onChangeText={(v) => { setStoreName(v); setSaved(false); }} maxLength={40} invalid={!!errors.storeName} />
       </Field>
-      <Field label="Complemento" optional error={errors.tagline} hint="Linha pequena abaixo do nome, ex.: Beauty, Studio, Cílios.">
+      <Field label="Complemento" optional error={errors.tagline} hint="Linha pequena abaixo do nome, ex.: Beauty, Studio, Hair.">
         <Input value={tagline} onChangeText={(v) => { setTagline(v); setSaved(false); }} maxLength={24} invalid={!!errors.tagline} />
       </Field>
       {saved && !dirty ? <Banner tone="sage" title="Alterações salvas." /> : null}

@@ -66,7 +66,7 @@ export default function CreateStoreScreen() {
             />
           </Field>
           <Field label="Nome da loja" error={errors.storeName}>
-            <Input value={storeName} onChangeText={setStoreName} placeholder="Ex.: Studio Bella Cílios" maxLength={40} invalid={!!errors.storeName} editable={!loading} />
+            <Input value={storeName} onChangeText={setStoreName} placeholder="Ex.: Studio Bella" maxLength={40} invalid={!!errors.storeName} editable={!loading} />
           </Field>
           <Field label="Seu nome" error={errors.ownerName}>
             <Input value={ownerName} onChangeText={setOwnerName} placeholder="Como aparece na agenda" maxLength={80} invalid={!!errors.ownerName} editable={!loading} onSubmitEditing={submit} />

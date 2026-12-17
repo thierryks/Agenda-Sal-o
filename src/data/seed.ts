@@ -11,9 +11,9 @@ export const DB_VERSION = 5;
 export function defaultSettings(tenantId: string, now = new Date().toISOString()): StoreSettings {
   return {
     tenantId,
-    storeName: 'Letícia Mariana',
-    tagline: 'Beauty',
-    ownerName: 'Letícia Mariana',
+    storeName: '',
+    tagline: '',
+    ownerName: '',
     paletteId: 'dourado',
     themeMode: 'light',
     textScale: 1,
@@ -118,6 +118,12 @@ const expenses: ExpenseSeed[] = [
   { id: 'exp_aluguel', dayOffset: -28, description: 'Aluguel da sala', amountInCents: 120000, category: 'aluguel' },
 ];
 
+/** Sem loja carregada (antes de entrar). */
+export function emptyDb(): DbState {
+  return { version: DB_VERSION, settings: [], tenants: [], professionals: [], services: [], clients: [], appointments: [], blocks: [], expenses: [], alerts: [] };
+}
+
+/** Dados fictícios (a demonstração saiu do login; fica para testes). */
 export function createSeed(now = Date.now()): DbState {
   const professionals = [
     { id: 'prof_leticia', tenantId: TENANT_ID, name: 'Letícia Mariana', active: true, specialties: ['lash', 'sobrancelha'] as Specialty[], color: '#b8860b' },
@@ -172,7 +178,7 @@ export function createSeed(now = Date.now()): DbState {
   });
   return {
     version: DB_VERSION,
-    settings: [defaultSettings(TENANT_ID), { ...defaultSettings(OTHER_TENANT_ID), storeName: 'Outra empresa', ownerName: 'Outra pessoa' }],
+    settings: [{ ...defaultSettings(TENANT_ID), storeName: 'Letícia Mariana', tagline: 'Beauty', ownerName: 'Letícia Mariana' }, { ...defaultSettings(OTHER_TENANT_ID), storeName: 'Outra empresa', ownerName: 'Outra pessoa' }],
     tenants: [
       { id: TENANT_ID, name: 'Letícia Mariana Beauty · Studio Centro', active: true, plan: 'equipe', seats: 2 },
       { id: OTHER_TENANT_ID, name: 'Outra empresa (teste de isolamento)', active: true },
