@@ -5,7 +5,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
-import { ActivityIndicator, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Platform, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Logo } from '@/components/ui';
@@ -48,6 +48,16 @@ function RootStack() {
   }, [themeKey]);
   applyTheme({ paletteId: settings.paletteId, customPrimary: settings.customPrimary, customAccent: settings.customAccent, customText: settings.customText, dark, textScale: settings.textScale });
   applySchedule(settings);
+  // Na web (e no atalho da tela de início), a barra do navegador acompanha a cor do app.
+  const pageBg = colors.background;
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+      m.setAttribute('content', pageBg);
+      m.removeAttribute('media');
+    });
+    document.body.style.backgroundColor = pageBg;
+  }, [pageBg]);
   if (!ready) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background, gap: 12 }}>

@@ -34,7 +34,8 @@ Troque `agenda-salao.onrender.com` pelo endereço que o Render mostrar para voc�
 
 - Abra o endereço no celular, entre com a sua conta e veja se os dados aparecem.
 - Teste "Esqueci minha senha": o link do e-mail precisa abrir a tela "Criar nova senha" no endereço do Render.
-- No celular, use "Adicionar à tela inicial" no navegador para abrir como um app.
+- No iPhone, abra o endereço no **Safari**, toque em **Compartilhar** e depois em **Adicionar à Tela de Início**. O app ganha ícone próprio, tela de abertura e abre em tela cheia, sem a barra do navegador. No Android, use o menu do Chrome e depois **Adicionar à tela inicial** (ou **Instalar app**).
+- O ícone, a tela de abertura e o nome que aparece na tela de início ficam em `public/` (`manifest.json`, `apple-touch-icon.png`, `icon-*.png`, `splash/`) e em `public/index.html`.
 
 ## Problemas comuns
 
