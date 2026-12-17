@@ -1,28 +1,7 @@
 // Conversão entre os tipos do app (camelCase) e as tabelas do Supabase (snake_case).
 // Ver supabase/migrations/ (20261216220000_init.sql e 20261217000000_equipe_financeiro_bloqueios.sql). Usado quando a camada de dados
 // (src/data/store.tsx) passar a ler e gravar no Supabase.
-import type {
-  AgendaAccess,
-  Appointment,
-  AppointmentStatus,
-  BookingSource,
-  Client,
-  ClientSource,
-  Expense,
-  ExpenseCategory,
-  FinanceAccess,
-  Invite,
-  Member,
-  PaymentMethod,
-  Professional,
-  Service,
-  ServiceCategory,
-  Specialty,
-  StoreSettings,
-  TeamMode,
-  ThemeMode,
-  TimeBlock,
-} from '@/lib/types';
+import type { AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, ClientSource, Expense, ExpenseCategory, FinanceAccess, Invite, Member, PaymentMethod, Professional, RecurringBlock, Service, ServiceCategory, Specialty, StoreSettings, TeamMode, ThemeMode, TimeBlock } from '@/lib/types';
 
 export interface ServiceRow {
   id: string;
@@ -52,6 +31,18 @@ export interface TimeBlockRow {
   start_at: string;
   end_at: string;
   reason: string;
+  created_at: string;
+}
+
+export interface RecurringBlockRow {
+  id: string;
+  tenant_id: string;
+  professional_id: string | null;
+  weekdays: number[];
+  start_time: string;
+  end_time: string;
+  reason: string;
+  active: boolean;
   created_at: string;
 }
 
@@ -231,6 +222,29 @@ export const blockToRow = (b: Omit<TimeBlock, 'id' | 'createdAt'>): Partial<Time
   start_at: b.startAt,
   end_at: b.endAt,
   reason: b.reason,
+});
+
+export const recurringFromRow = (r: RecurringBlockRow): RecurringBlock => ({
+  id: r.id,
+  tenantId: r.tenant_id,
+  professionalId: r.professional_id,
+  weekdays: [...r.weekdays].sort(),
+  startTime: r.start_time.slice(0, 5),
+  endTime: r.end_time.slice(0, 5),
+  reason: r.reason,
+  active: r.active,
+  createdAt: r.created_at,
+});
+
+export const recurringToRow = (b: RecurringBlock): Omit<RecurringBlockRow, 'created_at'> => ({
+  id: b.id,
+  tenant_id: b.tenantId,
+  professional_id: b.professionalId,
+  weekdays: b.weekdays,
+  start_time: b.startTime,
+  end_time: b.endTime,
+  reason: b.reason,
+  active: b.active,
 });
 
 export const expenseFromRow = (r: ExpenseRow): Expense => ({

@@ -11,10 +11,11 @@ import type {
   Service,
   ServiceCategory,
   Specialty,
+  RecurringBlock,
   StoreSettings,
   TimeBlock,
 } from './types';
-import { dateKeyOf, minutesOfDay } from './format';
+import { addDays, dateKeyOf, minutesOfDay, parseDateKey, toIso } from './format';
 
 // Regras da agenda. Valores vêm de Configurações > Agenda (ver applySchedule).
 export const studioSettings = {
@@ -164,6 +165,22 @@ export function findBlockConflicts(
       (b.professionalId === null || b.professionalId === candidate.professionalId) &&
       overlaps(candidate.startAt, candidate.endAt, b.startAt, b.endAt),
   );
+}
+
+/** Transforma os horários fixos ligados em bloqueios de cada dia, entre duas datas (AAAA-MM-DD). */
+export function expandRecurring(rules: RecurringBlock[] | undefined, fromKey: string, toKey: string): TimeBlock[] {
+  const out: TimeBlock[] = [];
+  if (!rules?.length) return out;
+  const active = rules.filter((r) => r.active);
+  if (!active.length) return out;
+  for (let key = fromKey, n = 0; key <= toKey && n < 400; key = addDays(key, 1), n++) {
+    const dow = parseDateKey(key).getDay();
+    for (const r of active) {
+      if (!r.weekdays.includes(dow)) continue;
+      out.push({ id: `fixo:${r.id}:${key}`, recurringId: r.id, tenantId: r.tenantId, professionalId: r.professionalId, startAt: toIso(key, r.startTime), endAt: toIso(key, r.endTime), reason: r.reason, createdAt: r.createdAt });
+    }
+  }
+  return out;
 }
 
 export function sortByStart<T extends { startAt: string }>(list: T[]): T[] {

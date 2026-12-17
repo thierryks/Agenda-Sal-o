@@ -5,9 +5,9 @@ import * as Linking from 'expo-linking';
 import { Platform } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { newId } from '@/lib/format';
-import { endAtFor, findBlockConflicts, findConflicts, nextStatuses, sortByStart } from '@/lib/rules';
-import type { ActivationCode, AdminTenant, AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, DbState, Expense, FinanceAccess, Invite, Member, PaymentMethod, PlanId, Professional, Service, StoreSettings, TimeBlock } from '@/lib/types';
+import { dateKeyOf, newId } from '@/lib/format';
+import { endAtFor, expandRecurring, findBlockConflicts, findConflicts, nextStatuses, sortByStart, timeToMinutes } from '@/lib/rules';
+import type { ActivationCode, AdminTenant, AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, DbState, Expense, FinanceAccess, Invite, Member, PaymentMethod, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
 import { createSeed, DB_VERSION, defaultSettings, emptyDb, TENANT_ID } from './seed';
 import { supabase } from './supabase/client';
 import * as remote from './supabase/remote';
@@ -44,6 +44,11 @@ export interface Session {
   needsStore?: boolean;
   /** Dono do sistema: gera códigos de ativação no painel do administrador. */
   isAdmin?: boolean;
+}
+
+/** Bloqueios de um dia mais os horários fixos que caem entre as datas do período. */
+function blocksAround(d: DbState, startAt: string, endAt: string): TimeBlock[] {
+  return [...d.blocks, ...expandRecurring(d.recurringBlocks, dateKeyOf(startAt), dateKeyOf(endAt))];
 }
 
 /** Traduz as mensagens do Supabase para algo que a pessoa entenda. */
@@ -233,7 +238,10 @@ interface DbContextValue {
   refresh(): Promise<void>;
   db: DbState;
   /** Só os dados da empresa da sessão. */
-  scoped: Omit<DbState, 'version' | 'tenants' | 'settings'> & { tenantName: string };
+  scoped: Omit<DbState, 'version' | 'tenants' | 'settings' | 'recurringBlocks'> & { tenantName: string; recurringBlocks: RecurringBlock[] };
+  /** Horário fixo (almoço etc.): cria ou altera. */
+  saveRecurringBlock(id: string | null, input: Omit<RecurringBlock, 'id' | 'tenantId' | 'createdAt'>): RecurringBlock;
+  removeRecurringBlock(id: string): void;
   checkAvailability(input: { serviceId: string; professionalId: string; startAt: string; ignoreId?: string }): { endAt: string; conflicts: Appointment[]; blocks: TimeBlock[] } | null;
   createAppointment(input: NewAppointmentInput): Appointment;
   /** Muda o status. Ao concluir, pode registrar quanto e como a cliente pagou. */
@@ -340,6 +348,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       clients: mine(db.clients).sort((a, b) => a.fullName.localeCompare(b.fullName, 'pt-BR')),
       appointments: sortByStart(mine(db.appointments)),
       blocks: sortByStart(mine(db.blocks)),
+      recurringBlocks: mine(db.recurringBlocks ?? []).sort((a, b) => a.startTime.localeCompare(b.startTime)),
       expenses: mine(db.expenses).sort((a, b) => b.date.localeCompare(a.date)),
       alerts: mine(db.alerts),
     };
@@ -513,7 +522,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       return {
         endAt,
         conflicts: findConflicts({ id: ignoreId, tenantId, professionalId, startAt, endAt }, d.appointments),
-        blocks: findBlockConflicts({ tenantId, professionalId, startAt, endAt }, d.blocks),
+        blocks: findBlockConflicts({ tenantId, professionalId, startAt, endAt }, blocksAround(d, startAt, endAt)),
       };
     },
     [tenantId],
@@ -531,7 +540,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (input.signalInCents > service.priceInCents) throw new ValidationError('O sinal não pode ser maior que o valor do serviço.');
       const endAt = endAtFor(input.startAt, service);
       const conflicts = findConflicts({ tenantId, professionalId: prof.id, startAt: input.startAt, endAt }, d.appointments);
-      const blocked = findBlockConflicts({ tenantId, professionalId: prof.id, startAt: input.startAt, endAt }, d.blocks);
+      const blocked = findBlockConflicts({ tenantId, professionalId: prof.id, startAt: input.startAt, endAt }, blocksAround(d, input.startAt, endAt));
       if (conflicts.length || blocked.length) throw new ConflictError(conflicts, blocked);
       const now = new Date().toISOString();
       const apt: Appointment = {
@@ -610,6 +619,40 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setDb(next);
       push(() => remote.insertBlock(block));
       return block;
+    },
+    [tenantId, push],
+  );
+
+  const saveRecurringBlock = useCallback(
+    (id: string | null, input: Omit<RecurringBlock, 'id' | 'tenantId' | 'createdAt'>) => {
+      if (input.weekdays.length === 0) throw new ValidationError('Escolha pelo menos um dia da semana.');
+      if (timeToMinutes(input.endTime) <= timeToMinutes(input.startTime)) throw new ValidationError('O fim precisa ser depois do início.');
+      const d = dbRef.current;
+      if (input.professionalId && !d.professionals.some((p) => p.id === input.professionalId && p.tenantId === tenantId)) throw new ValidationError('Profissional não encontrada.');
+      const list = d.recurringBlocks ?? [];
+      const current = id ? list.find((r) => r.id === id && r.tenantId === tenantId) : undefined;
+      if (id && !current) throw new ValidationError('Horário fixo não encontrado.');
+      const saved: RecurringBlock = {
+        ...input,
+        weekdays: [...new Set(input.weekdays)].sort(),
+        reason: input.reason.trim().slice(0, 60) || 'Almoço',
+        id: current?.id ?? newId('fixo'),
+        tenantId,
+        createdAt: current?.createdAt ?? new Date().toISOString(),
+      };
+      const next = { ...d, recurringBlocks: current ? list.map((r) => (r.id === saved.id ? saved : r)) : [...list, saved] };
+      dbRef.current = next;
+      setDb(next);
+      push(() => remote.saveRecurringBlock(saved));
+      return saved;
+    },
+    [tenantId, push],
+  );
+
+  const removeRecurringBlock = useCallback(
+    (id: string) => {
+      setDb((d) => ({ ...d, recurringBlocks: (d.recurringBlocks ?? []).filter((r) => !(r.id === id && r.tenantId === tenantId)) }));
+      push(() => remote.deleteRecurringBlock(id));
     },
     [tenantId, push],
   );
@@ -923,6 +966,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setPayment,
     addBlock,
     removeBlock,
+    saveRecurringBlock,
+    removeRecurringBlock,
     saveExpense,
     removeExpense,
     changePassword,
@@ -949,7 +994,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     settings,
     updateSettings,
     resetDemo,
-  }), [ready, session, signIn, signOut, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveExpense, removeExpense, changePassword, resetPassword, findClientByPhone, createClient, updateClient, setClientActive, saveService, saveProfessional, bookableProfessionals, visibleProfessionals, financeAppointments, me, plan, members, invites, redeemCode, admin, inviteMember, cancelInvite, setMemberAccess, removeMember, settings, updateSettings, resetDemo]);
+  }), [ready, session, signIn, signOut, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveRecurringBlock, removeRecurringBlock, saveExpense, removeExpense, changePassword, resetPassword, findClientByPhone, createClient, updateClient, setClientActive, saveService, saveProfessional, bookableProfessionals, visibleProfessionals, financeAppointments, me, plan, members, invites, redeemCode, admin, inviteMember, cancelInvite, setMemberAccess, removeMember, settings, updateSettings, resetDemo]);
 
   return <DbContext.Provider value={value}>{children}</DbContext.Provider>;
 }

@@ -6,7 +6,7 @@ import { AppointmentRow, TabScreen } from '@/components/shared';
 import { Button, ChipGroup, ConfirmDialog, EmptyState, Fab, Icon, IconButton, PageHeader, Text } from '@/components/ui';
 import { useDb } from '@/data/store';
 import { addDays, capitalize, dateKeyOf, hhmm, longDate, minutesOfDay, todayKey } from '@/lib/format';
-import { agendaStatusFilters, blockRangeOnDay, blocksOnDay, freeGaps, isWorkingDay, matchesAgendaFilter, type AgendaStatusFilter } from '@/lib/rules';
+import { agendaStatusFilters, blockRangeOnDay, blocksOnDay, expandRecurring, freeGaps, isWorkingDay, matchesAgendaFilter, type AgendaStatusFilter } from '@/lib/rules';
 import { alpha, colors, fonts, fs } from '@/lib/theme';
 import type { Appointment, TimeBlock } from '@/lib/types';
 import { openScreen } from '@/lib/nav';
@@ -28,7 +28,7 @@ export default function AgendaScreen() {
     () => scoped.appointments.filter((a) => dateKeyOf(a.startAt) === day && (!solo || a.professionalId === prof)),
     [scoped.appointments, day, solo, prof],
   );
-  const dayBlocks = useMemo(() => blocksOnDay(scoped.blocks, day), [scoped.blocks, day]);
+  const dayBlocks = useMemo(() => blocksOnDay([...scoped.blocks, ...expandRecurring(scoped.recurringBlocks, day, day)], day), [scoped.blocks, scoped.recurringBlocks, day]);
   const closed = !isWorkingDay(day);
 
   const items: Item[] = useMemo(() => {
@@ -112,14 +112,14 @@ export default function AgendaScreen() {
                 <AppointmentRow a={it.a} showProfessional={prof === 'all' && !solo} />
               ) : it.kind === 'block' ? (
                 <Pressable
-                  disabled={!canBlock(it.b)}
-                  onPress={() => setRemoving(it.b)}
-                  accessibilityLabel={`Bloqueado das ${hhmm(it.start)} às ${hhmm(it.end)}: ${it.b.reason}. Toque para liberar.`}
+                  disabled={!it.b.recurringId && !canBlock(it.b)}
+                  onPress={() => (it.b.recurringId ? openScreen('/bloqueios') : setRemoving(it.b))}
+                  accessibilityLabel={`Bloqueado das ${hhmm(it.start)} às ${hhmm(it.end)}: ${it.b.reason}. ${it.b.recurringId ? 'Horário fixo: toque para ver.' : 'Toque para liberar.'}`}
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, opacity: pressed ? 0.7 : 1 })}
                 >
                   <Text style={{ width: 52, fontFamily: fonts.sansSemibold, fontSize: fs(15), color: colors.muted }}>{it.start === 0 ? 'Dia' : hhmm(it.start)}</Text>
                   <View style={{ flex: 1, backgroundColor: alpha(colors.muted, 0.12), borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Icon name="slash" size={16} color={colors.muted} />
+                    <Icon name={it.b.recurringId ? 'repeat' : 'slash'} size={16} color={colors.muted} />
                     <View style={{ flex: 1 }}>
                       <Text variant="label" style={{ color: colors.ink }} numberOfLines={1}>{it.b.reason}</Text>
                       <Text variant="caption" numberOfLines={1}>

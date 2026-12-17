@@ -1,8 +1,11 @@
 // Leitura e gravação no Supabase. A camada de dados (store.tsx) chama estas funções
 // quando a pessoa entra com uma conta de verdade (e-mail e senha).
-import type { ActivationCode, AdminTenant, Appointment, Client, DbState, Expense, Invite, Member, PlanId, Professional, Service, StoreSettings, TimeBlock } from '@/lib/types';
+import type { ActivationCode, AdminTenant, Appointment, Client, DbState, Expense, Invite, Member, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
 import { supabase } from './client';
 import {
+  recurringFromRow,
+  recurringToRow,
+  type RecurringBlockRow,
   appointmentFromRow,
   appointmentToRow,
   blockFromRow,
@@ -133,7 +136,7 @@ function logoUrl(path: string | null, version: string): string | undefined {
 
 /** Baixa tudo da loja e monta o mesmo formato que o app usa no modo demonstração. */
 export async function loadTenant(tenantId: string, userId: string, version: number): Promise<DbState> {
-  const [tenant, settings, profile, professionals, services, clients, appointments, blocks, expenses, members, invites] = await Promise.all([
+  const [tenant, settings, profile, professionals, services, clients, appointments, blocks, expenses, members, invites, recurring] = await Promise.all([
     supabase.from('tenants').select('id, name, active, plan, seats, paid_until').eq('id', tenantId).single(),
     supabase.from('tenant_settings').select('*').eq('tenant_id', tenantId).single(),
     supabase.from('profiles').select('full_name').eq('id', userId).maybeSingle(),
@@ -152,6 +155,7 @@ export async function loadTenant(tenantId: string, userId: string, version: numb
     supabase.from('tenant_members').select('user_id, tenant_id, role, professional_id, agenda_access, finance_access, professionals(name)').eq('tenant_id', tenantId),
     // Só a dona enxerga os convites (para as outras volta vazio).
     supabase.from('tenant_invites').select('*').eq('tenant_id', tenantId).is('accepted_at', null).order('created_at'),
+    supabase.from('recurring_blocks').select('*').eq('tenant_id', tenantId).order('start_time'),
   ]);
   const t = check(tenant);
   const s = check(settings) as TenantSettingsRow;
@@ -166,6 +170,8 @@ export async function loadTenant(tenantId: string, userId: string, version: numb
     appointments: (check(appointments) as AppointmentRow[]).map(appointmentFromRow),
     blocks: (check(blocks) as TimeBlockRow[]).map(blockFromRow),
     expenses: (check(expenses) as ExpenseRow[]).map(expenseFromRow),
+    // Antes de rodar a migração dos horários fixos a tabela não existe: segue sem eles.
+    recurringBlocks: recurring.error ? [] : ((recurring.data ?? []) as RecurringBlockRow[]).map(recurringFromRow),
     alerts: [],
     members: (check(members) as unknown as MemberRow[]).map((m) => memberFromRow(m, m.user_id === userId ? ownerName : 'Pessoa da equipe')),
     invites: (check(invites) as InviteRow[]).map(inviteFromRow),
@@ -195,6 +201,14 @@ export async function saveProfessionalRow(p: Professional) {
 
 export async function insertBlock(b: TimeBlock) {
   check(await supabase.from('time_blocks').insert({ id: b.id, ...blockToRow(b) }));
+}
+
+export async function saveRecurringBlock(b: RecurringBlock) {
+  check(await supabase.from('recurring_blocks').upsert(recurringToRow(b)));
+}
+
+export async function deleteRecurringBlock(id: string) {
+  check(await supabase.from('recurring_blocks').delete().eq('id', id));
 }
 
 export async function deleteBlock(id: string) {

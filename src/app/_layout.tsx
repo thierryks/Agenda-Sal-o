@@ -119,6 +119,7 @@ function RootStack() {
           <Stack.Screen name="configuracoes/plano" dangerouslySingular options={{ title: 'Plano' }} />
           <Stack.Screen name="bloqueios/index" dangerouslySingular options={{ title: 'Bloqueios de horário' }} />
           <Stack.Screen name="bloqueios/novo" dangerouslySingular options={{ title: 'Bloquear horário', presentation: 'modal' }} />
+          <Stack.Screen name="bloqueios/fixo/[id]" dangerouslySingular={(_n, params) => String(params.id ?? '')} options={{ title: 'Horário fixo', presentation: 'modal' }} />
           <Stack.Screen name="financeiro/index" dangerouslySingular options={{ title: 'Financeiro' }} />
           <Stack.Screen name="financeiro/despesa/[id]" dangerouslySingular={(_n, params) => String(params.id ?? "")} options={{ title: 'Despesa', presentation: 'modal' }} />
           <Stack.Screen name="relatorios" dangerouslySingular options={{ title: 'Relatórios' }} />

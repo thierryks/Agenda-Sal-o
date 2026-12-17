@@ -177,6 +177,23 @@ export interface TimeBlock {
   endAt: string;
   reason: string;
   createdAt: string;
+  /** Preenchido quando o bloqueio vem de um horário fixo (não é apagado sozinho). */
+  recurringId?: string;
+}
+
+/** Horário fixo que se repete (ex.: almoço), enquanto estiver ligado. professionalId vazio = studio todo. */
+export interface RecurringBlock {
+  id: string;
+  tenantId: string;
+  professionalId: string | null;
+  /** 0 = domingo ... 6 = sábado. */
+  weekdays: number[];
+  /** HH:MM */
+  startTime: string;
+  endTime: string;
+  reason: string;
+  active: boolean;
+  createdAt: string;
 }
 
 export type ExpenseCategory = 'material' | 'aluguel' | 'contas' | 'marketing' | 'equipamento' | 'comissao' | 'outro';
@@ -258,6 +275,8 @@ export interface DbState {
   blocks: TimeBlock[];
   expenses: Expense[];
   alerts: Alert[];
+  /** Horários fixos (almoço etc.). */
+  recurringBlocks?: RecurringBlock[];
   /** Só na conta on-line. */
   members?: Member[];
   invites?: Invite[];

@@ -22,6 +22,7 @@ App de agenda e gestão para salões de beleza (cílios, unhas, cabelo, estétic
   - **Aparência**: modo **claro, escuro ou automático**, tamanho do texto e dos botões, 5 paletas ou cores próprias (principal, destaque e letras).
   - **Agenda**: abertura e fechamento, dias de atendimento, intervalo entre horários, tempo mínimo livre, janela de manutenção e confirmação antes de cancelar.
   - **Conta e segurança**: trocar senha.
+- **Horário fixo**: almoço ou intervalo que se repete nos dias escolhidos da semana, para uma profissional ou para o studio, com liga e desliga em *Bloqueios de horário*.
 - **Bloquear horário**: folga, almoço, curso ou dia inteiro, para uma profissional ou para o studio todo. Some dos horários livres.
 - **Financeiro**: ao concluir, registra quanto e como a cliente pagou (Pix, dinheiro, cartão). Entradas, sinais recebidos, despesas por categoria, saldo, a receber e ticket médio por período.
 - **Relatórios**: agendamentos, faturamento, cancelamentos e faltas, serviços mais feitos, por profissional, dias e horários mais cheios, clientes novas e que voltaram, como marcaram.
