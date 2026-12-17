@@ -15,3 +15,24 @@ services:
       - type: rewrite
         source: /*
         destination: /index.html
+    # Cabeçalhos de segurança: não deixa outro site abrir o app dentro de um quadro
+    # (golpe de clique), não vaza o endereço completo para outros sites e força HTTPS.
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Content-Security-Policy
+        value: "frame-ancestors 'none'"
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: "camera=(), microphone=(), geolocation=()"
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000
