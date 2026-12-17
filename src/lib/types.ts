@@ -59,6 +59,16 @@ export interface AdminTenant {
   used: number;
   paidUntil: string | null;
   createdAt: string;
+  /** false: suspenso pelo administrador. */
+  active: boolean;
+}
+
+/** Registro do histórico do plano de um salão. */
+export interface PlanEvent {
+  id: string;
+  kind: 'code' | 'renew' | 'plan' | 'suspend' | 'reactivate';
+  detail: string;
+  createdAt: string;
 }
 
 /** own: só a própria agenda · view_team: vê a da equipe · edit_team: vê e marca para a equipe. */

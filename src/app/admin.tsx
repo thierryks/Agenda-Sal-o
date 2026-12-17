@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
-import { Linking, View } from 'react-native';
+import Feather from '@expo/vector-icons/Feather';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Linking, Pressable, View } from 'react-native';
 
 import { PlanPicker } from '@/components/PlanPicker';
 import { Badge, Banner, Button, Card, CardHeader, ChipGroup, ConfirmDialog, Field, IconButton, Input, Screen, Text } from '@/components/ui';
@@ -31,6 +33,8 @@ export default function AdminScreen() {
   const [version, setVersion] = useState(0);
   const load = () => setVersion((v) => v + 1);
   const now = useNow();
+  // Volta da tela do salão com os dados novos.
+  useFocusEffect(useCallback(() => setVersion((v) => v + 1), []));
 
   useEffect(() => {
     if (!session?.isAdmin) return;
@@ -159,19 +163,25 @@ export default function AdminScreen() {
           {tenants.map((t) => {
             const left = t.paidUntil ? Math.ceil((new Date(t.paidUntil).getTime() - now) / DAY) : -1;
             return (
-              <Card key={t.id} style={{ gap: 4, padding: 14 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text variant="title" style={{ flex: 1 }} numberOfLines={1}>{t.name}</Text>
-                  <Badge tone={left <= 0 ? 'clay' : left <= PLAN_WARNING_DAYS ? 'amber' : 'sage'} label={left <= 0 ? (t.paidUntil ? 'Vencido' : 'Sem código') : `${left} dias`} />
-                </View>
-                {t.ownerEmail ? <Text variant="small" selectable>{t.ownerEmail}</Text> : null}
-                <Text variant="caption">
-                  {planLabel[t.plan]} · {t.used} de {t.seats} acessos{t.paidUntil ? ` · até ${mediumDate(dateKeyOf(t.paidUntil))}` : ''}
-                </Text>
-              </Card>
+              <Pressable key={t.id} onPress={() => openScreen(`/salao/${t.id}`)} accessibilityRole="button" accessibilityLabel={`Gerenciar ${t.name}`}>
+                <Card style={{ gap: 4, padding: 14 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Text variant="title" style={{ flex: 1 }} numberOfLines={1}>{t.name}</Text>
+                    <Badge
+                      tone={!t.active || left <= 0 ? 'clay' : left <= PLAN_WARNING_DAYS ? 'amber' : 'sage'}
+                      label={!t.active ? 'Suspenso' : left <= 0 ? (t.paidUntil ? 'Vencido' : 'Sem código') : `${left} dias`}
+                    />
+                    <Feather name="chevron-right" size={18} color={colors.muted} />
+                  </View>
+                  {t.ownerEmail ? <Text variant="small" selectable>{t.ownerEmail}</Text> : null}
+                  <Text variant="caption">
+                    {planLabel[t.plan]} · {t.used} de {t.seats} acessos{t.paidUntil ? ` · até ${mediumDate(dateKeyOf(t.paidUntil))}` : ''}
+                  </Text>
+                </Card>
+              </Pressable>
             );
           })}
-          <Text variant="caption">Para renovar, gere um código novo e mande para a dona. Ela ativa em Configurações › Plano.</Text>
+          <Text variant="caption">Toque num salão para renovar, mudar o plano e as vagas, ou suspender, sem precisar de código novo.</Text>
         </View>
       ) : null}
 

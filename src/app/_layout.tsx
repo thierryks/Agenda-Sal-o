@@ -129,6 +129,7 @@ function RootStack() {
         {/* Por último: o painel nunca deve ser a tela para onde o app redireciona. */}
         <Stack.Protected guard={!!session?.isAdmin}>
           <Stack.Screen name="admin" dangerouslySingular options={{ title: 'Painel do administrador' }} />
+          <Stack.Screen name="salao/[id]" dangerouslySingular={(_n, params) => String(params.id ?? '')} options={{ title: 'Salão' }} />
         </Stack.Protected>
       </Stack>
     </>

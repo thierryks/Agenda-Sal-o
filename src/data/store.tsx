@@ -7,7 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 
 import { dateKeyOf, newId } from '@/lib/format';
 import { endAtFor, expandRecurring, findBlockConflicts, findConflicts, nextStatuses, sortByStart, timeToMinutes } from '@/lib/rules';
-import type { ActivationCode, AdminTenant, AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, DbState, Expense, FinanceAccess, Invite, Member, PaymentMethod, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
+import type { ActivationCode, AdminTenant, AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, DbState, Expense, FinanceAccess, Invite, Member, PaymentMethod, PlanEvent, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
 import { createSeed, DB_VERSION, defaultSettings, emptyDb, TENANT_ID } from './seed';
 import { supabase } from './supabase/client';
 import * as remote from './supabase/remote';
@@ -181,8 +181,10 @@ export interface PlanStatus {
   paidUntil?: string | null;
   /** Dias até vencer (negativo = vencido). Indefinido na demonstração. */
   daysLeft?: number;
-  /** Plano vencido ou nunca ativado: o app pede um código. */
+  /** Plano vencido, nunca ativado ou suspenso: o app para na tela do plano. */
   expired: boolean;
+  /** Salão suspenso pelo administrador (um código não libera). */
+  suspended?: boolean;
 }
 
 /** Quantos dias antes de vencer o app começa a avisar. */
@@ -215,6 +217,10 @@ interface DbContextValue {
     cancelCode(code: string): Promise<void>;
     codes(): Promise<ActivationCode[]>;
     tenants(): Promise<AdminTenant[]>;
+    renew(tenantId: string, days: number): Promise<string>;
+    setPlan(tenantId: string, plan: PlanId, seats: number): Promise<void>;
+    setActive(tenantId: string, active: boolean, reason: string): Promise<void>;
+    events(tenantId: string): Promise<PlanEvent[]>;
   };
   inviteMember(input: { email: string; professionalId?: string; agendaAccess: AgendaAccess; financeAccess: FinanceAccess }): Invite;
   cancelInvite(id: string): void;
@@ -834,7 +840,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (!cloud) return { plan: p, seats, used, expired: false };
     const until = t?.paidUntil ? new Date(t.paidUntil).getTime() : NaN;
     const daysLeft = Number.isFinite(until) ? Math.ceil((until - planNow) / 86_400_000) : -1;
-    return { plan: p, seats, used, paidUntil: t?.paidUntil ?? null, daysLeft, expired: !Number.isFinite(until) || until <= planNow };
+    const suspended = t?.active === false;
+    return { plan: p, seats, used, paidUntil: t?.paidUntil ?? null, daysLeft, suspended, expired: suspended || !Number.isFinite(until) || until <= planNow };
   }, [db.tenants, tenantId, members.length, invites.length, cloud, planNow]);
 
   /** Quem aparece na agenda para a pessoa: tudo (dona e quem vê a equipe) ou só ela. */
@@ -871,6 +878,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
       cancelCode: (code: string) => remote.adminCancelCode(code),
       codes: () => remote.adminCodes(),
       tenants: () => remote.adminTenants(),
+      renew: (t: string, days: number) => remote.adminRenew(t, days),
+      setPlan: (t: string, p: PlanId, seats: number) => remote.adminSetPlan(t, p, seats),
+      setActive: (t: string, active: boolean, reason: string) => remote.adminSetActive(t, active, reason.trim()),
+      events: (t: string) => remote.adminTenantEvents(t),
     }),
     [],
   );

@@ -10,7 +10,8 @@ import { colors } from '@/lib/theme';
 /** Resumo do plano da loja: tipo, vagas usadas e até quando vale. */
 export function PlanSummary() {
   const { plan, cloud } = useDb();
-  const until = plan.paidUntil ? mediumDate(dateKeyOf(plan.paidUntil)) : null;
+  // mediumDate já termina com ponto ("16 de jan."); tira para não ficar "jan..".
+  const until = plan.paidUntil ? mediumDate(dateKeyOf(plan.paidUntil)).replace(/\.$/, '') : null;
   const left = plan.daysLeft ?? 0;
   return (
     <Card style={{ gap: 6, backgroundColor: colors.sand, borderColor: colors.sand }}>
@@ -23,6 +24,8 @@ export function PlanSummary() {
       </Text>
       {!cloud ? (
         <Text variant="small">Na demonstração o plano não vence.</Text>
+      ) : plan.suspended ? (
+        <Text variant="label" style={{ color: colors.clay }}>Acesso suspenso.</Text>
       ) : plan.expired ? (
         <Text variant="label" style={{ color: colors.clay }}>{until ? `Venceu em ${until}.` : 'Ainda sem código ativado.'}</Text>
       ) : (

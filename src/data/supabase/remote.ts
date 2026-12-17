@@ -1,6 +1,6 @@
 // Leitura e gravação no Supabase. A camada de dados (store.tsx) chama estas funções
 // quando a pessoa entra com uma conta de verdade (e-mail e senha).
-import type { ActivationCode, AdminTenant, Appointment, Client, DbState, Expense, Invite, Member, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
+import type { ActivationCode, AdminTenant, Appointment, PlanEvent, Client, DbState, Expense, Invite, Member, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
 import { supabase } from './client';
 import {
   recurringFromRow,
@@ -91,9 +91,29 @@ export async function adminCodes(): Promise<ActivationCode[]> {
 
 export async function adminTenants(): Promise<AdminTenant[]> {
   const rows = check(await supabase.rpc('admin_tenants')) as unknown as {
-    id: string; name: string; owner_email: string | null; plan: PlanId; seats: number; used: number; paid_until: string | null; created_at: string;
+    id: string; name: string; owner_email: string | null; plan: PlanId; seats: number; used: number; paid_until: string | null; created_at: string; active: boolean | null;
   }[];
-  return rows.map((r) => ({ id: r.id, name: r.name, ownerEmail: r.owner_email, plan: r.plan, seats: r.seats, used: r.used, paidUntil: r.paid_until, createdAt: r.created_at }));
+  return rows.map((r) => ({ id: r.id, name: r.name, ownerEmail: r.owner_email, plan: r.plan, seats: r.seats, used: r.used, paidUntil: r.paid_until, createdAt: r.created_at, active: r.active !== false }));
+}
+
+/** Soma dias à validade do salão. Devolve a nova validade. */
+export async function adminRenew(tenantId: string, days: number): Promise<string> {
+  return check(await supabase.rpc('admin_renew', { t: tenantId, days_valid: days })) as string;
+}
+
+export async function adminSetPlan(tenantId: string, plan: PlanId, seats: number) {
+  check(await supabase.rpc('admin_set_plan', { t: tenantId, plan_name: plan, seat_count: seats }));
+}
+
+export async function adminSetActive(tenantId: string, active: boolean, reason: string) {
+  check(await supabase.rpc('admin_set_active', { t: tenantId, is_active: active, reason }));
+}
+
+export async function adminTenantEvents(tenantId: string): Promise<PlanEvent[]> {
+  const rows = check(await supabase.from('plan_events').select('id, kind, detail, created_at').eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(100)) as unknown as {
+    id: string; kind: PlanEvent['kind']; detail: string; created_at: string;
+  }[];
+  return rows.map((r) => ({ id: r.id, kind: r.kind, detail: r.detail, createdAt: r.created_at }));
 }
 
 export async function createInvite(i: Omit<Invite, 'id' | 'createdAt'> & { id: string }) {

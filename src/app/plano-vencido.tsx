@@ -19,15 +19,19 @@ export default function PlanExpiredScreen() {
             <Logo size={64} />
           </View>
           <View>
-            <Text variant="display" style={{ fontSize: fs(22) }}>{plan.paidUntil ? 'O plano venceu' : 'Ative o seu plano'}</Text>
+            <Text variant="display" style={{ fontSize: fs(22) }}>{plan.suspended ? 'Acesso suspenso' : plan.paidUntil ? 'O plano venceu' : 'Ative o seu plano'}</Text>
             <Text variant="small" style={{ marginTop: 4 }}>
-              {me.isOwner
+              {plan.suspended
+                ? me.isOwner
+                  ? 'Seus dados continuam guardados. O acesso deste salão foi suspenso. Fale com quem te passou o código de ativação para liberar de novo.'
+                  : 'Seus dados continuam guardados. O acesso deste salão foi suspenso. Fale com a dona do salão.'
+                : me.isOwner
                 ? 'Seus dados continuam guardados. Digite um código de ativação para voltar a usar a agenda.'
                 : 'Seus dados continuam guardados. Peça para a dona do salão renovar o plano.'}
             </Text>
           </View>
           <PlanSummary />
-          {me.isOwner ? (
+          {me.isOwner && !plan.suspended ? (
             <>
               <RedeemCodeForm />
               <PlanCodeHelp />
