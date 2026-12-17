@@ -1,8 +1,8 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
-import { Banner, Button, EmptyState, Field, Icon, Input, Screen, Text } from '@/components/ui';
+import { Banner, Button, EmptyState, Field, Icon, Input, Screen, Text, Toggle } from '@/components/ui';
 import { useDb, ValidationError } from '@/data/store';
 import { specialtyLabel } from '@/lib/rules';
 import { colors, fonts, fs, professionalColors, radius } from '@/lib/theme';
@@ -79,7 +79,7 @@ export default function ProfessionalEditor() {
           <Text variant="label">Ativa</Text>
           <Text variant="caption">Inativas não aparecem em novos agendamentos. Os atendimentos antigos continuam no histórico.</Text>
         </View>
-        <Switch value={active} onValueChange={setActive} trackColor={{ true: colors.sage, false: colors.sandStrong }} thumbColor={colors.surface} accessibilityLabel="Profissional ativa" />
+        <Toggle value={active} onValueChange={setActive} trackColor={{ true: colors.sage, false: colors.sandStrong }} accessibilityLabel="Profissional ativa" />
       </View>
 
       <View style={{ gap: 10, marginTop: 6 }}>

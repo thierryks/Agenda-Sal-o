@@ -16,7 +16,8 @@ O app hoje guarda tudo no próprio aparelho. Esta pasta já deixa pronto o banco
 - `src/data/supabase/mappers.ts`: converte as tabelas para os tipos do app e de volta.
 - `supabase/migrations/20261217060000_admin_gerenciar_saloes.sql`: o administrador renova, muda plano e vagas, suspende e reativa cada salão direto no painel, com histórico. Rode depois de todas as anteriores.
 - `supabase/migrations/20261217070000_config_e_teste_gratis.sql`: aba Configurações do painel (preços dos planos, seu contato e como pagar) e teste grátis sem código, por um tempo que você escolhe. Rode depois da 060000.
-- `supabase/migrations/20261217080000_agendamento_pelo_link.sql`: link de agendamento de cada salão. A cliente abre o link (sem login), vê só serviços e horários livres e marca; o horário cai na agenda. Rode por último.
+- `supabase/migrations/20261217080000_agendamento_pelo_link.sql`: link de agendamento de cada salão. A cliente abre o link (sem login), vê só serviços e horários livres e marca; o horário cai na agenda. Rode depois da 070000.
+- `supabase/migrations/20261217090000_revisao_seguranca_2.sql`: segunda revisão de segurança. Só a dona cria e muda serviços e preços, visitante sem login só chama as funções do link, e o link aceita no máximo 10 marcações por hora e 40 por dia em cada salão. Rode por último.
 
 O esquema foi testado num Postgres 16. A migração e o seed rodam sem erro. Um horário sobreposto é recusado. Quem é de outra loja não vê nada, e o histórico de status é gravado sozinho.
 

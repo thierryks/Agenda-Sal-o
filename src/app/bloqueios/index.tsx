@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
-import { Button, Card, ConfirmDialog, EmptyState, Icon, IconButton, Screen, Text } from '@/components/ui';
+import { Button, Card, ConfirmDialog, EmptyState, Icon, IconButton, Screen, Text, Toggle } from '@/components/ui';
 import { useDb, useNow } from '@/data/store';
 import { capitalize, dateKeyOf, mediumDate, time } from '@/lib/format';
 import { goTab, openScreen } from '@/lib/nav';
@@ -53,14 +53,13 @@ export default function BlocksList() {
               </Text>
               {settings.teamMode === 'team' ? <Text variant="caption">{who(r.professionalId)}</Text> : null}
             </Pressable>
-            <Switch
+            <Toggle
               value={r.active}
               disabled={!canEdit(r)}
               onValueChange={() => {
                 toggle(r);
               }}
               trackColor={{ true: colors.sage, false: colors.sandStrong }}
-              thumbColor={colors.surface}
               accessibilityLabel={`${r.active ? 'Desligar' : 'Ligar'} ${r.reason}`}
             />
           </Card>

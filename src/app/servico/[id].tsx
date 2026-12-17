@@ -1,9 +1,9 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Switch, View } from 'react-native';
+import { View } from 'react-native';
 
 import { MoneyInput } from '@/components/MoneyInput';
-import { Banner, Button, ChipGroup, EmptyState, Field, Input, Screen, Text } from '@/components/ui';
+import { Banner, Button, ChipGroup, EmptyState, Field, Input, Screen, Text, Toggle } from '@/components/ui';
 import { useDb } from '@/data/store';
 import { duration } from '@/lib/format';
 import { categoryLabel } from '@/lib/rules';
@@ -12,7 +12,7 @@ import type { ServiceCategory } from '@/lib/types';
 
 export default function ServiceEditor() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { scoped, saveService } = useDb();
+  const { scoped, saveService, me } = useDb();
   const isNew = id === 'novo';
   const service = isNew ? undefined : scoped.services.find((s) => s.id === id);
 
@@ -26,6 +26,13 @@ export default function ServiceEditor() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
+  if (!me.isOwner) {
+    return (
+      <Screen>
+        <Banner tone="amber" title="Só a dona do salão cadastra e muda serviços." />
+      </Screen>
+    );
+  }
   if (!isNew && !service) {
     return (
       <Screen>
@@ -92,7 +99,7 @@ export default function ServiceEditor() {
           <Text variant="label">Serviço ativo</Text>
           <Text variant="caption">Serviços inativos não aparecem em novos agendamentos.</Text>
         </View>
-        <Switch value={active} onValueChange={setActive} trackColor={{ true: colors.sage, false: colors.sandStrong }} thumbColor={colors.surface} accessibilityLabel="Serviço ativo" />
+        <Toggle value={active} onValueChange={setActive} trackColor={{ true: colors.sage, false: colors.sandStrong }} accessibilityLabel="Serviço ativo" />
       </View>
       <View style={{ gap: 10, marginTop: 6 }}>
         <Button label={isNew ? 'Cadastrar serviço' : 'Salvar alterações'} size="lg" onPress={submit} />

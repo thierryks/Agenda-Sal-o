@@ -14,17 +14,18 @@ type F = 'active' | 'inactive' | 'all';
 const match = (s: Service, f: F) => f === 'all' || (f === 'active' ? s.active : !s.active);
 
 export default function ServicesScreen() {
-  const { scoped } = useDb();
+  const { scoped, me } = useDb();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<F>('active');
-  const openItem = (id: string) => openScreen({ pathname: '/servico/[id]', params: { id } });
+  // Preço e duração são decisão da dona: a equipe só consulta.
+  const openItem = (id: string) => (me.isOwner ? openScreen({ pathname: '/servico/[id]', params: { id } }) : undefined);
 
   const nq = normalizeText(q);
   const searched = scoped.services.filter((s) => !nq || normalizeText(s.name).includes(nq) || normalizeText(categoryLabel[s.category]).includes(nq));
   const list = searched.filter((s) => match(s, filter));
 
   return (
-    <TabScreen overlay={<Fab label="Novo serviço" onPress={() => openItem('novo')} />}>
+    <TabScreen overlay={me.isOwner ? <Fab label="Novo serviço" onPress={() => openItem('novo')} /> : undefined}>
       <PageHeader title="Serviços" description="Preço, duração e tempo de preparo de cada técnica. O preparo também bloqueia a agenda." />
       <SearchInput value={q} onChangeText={setQ} placeholder="Buscar por nome ou categoria" />
       <ChipGroup
@@ -33,7 +34,7 @@ export default function ServicesScreen() {
         onChange={setFilter}
       />
       {list.length === 0 ? (
-        <EmptyState icon="scissors" title={q ? 'Nenhum serviço encontrado' : 'Nenhum serviço neste filtro'} description={q ? 'Tente outro nome ou categoria.' : 'Cadastre um serviço para usar na agenda.'} action={<Button label="Novo serviço" icon="plus" variant="secondary" onPress={() => openItem('novo')} />} />
+        <EmptyState icon="scissors" title={q ? 'Nenhum serviço encontrado' : 'Nenhum serviço neste filtro'} description={q ? 'Tente outro nome ou categoria.' : 'Cadastre um serviço para usar na agenda.'} action={me.isOwner ? <Button label="Novo serviço" icon="plus" variant="secondary" onPress={() => openItem('novo')} /> : undefined} />
       ) : (
         <View style={{ gap: 10 }}>
           {list.map((s) => (
@@ -44,11 +45,11 @@ export default function ServicesScreen() {
                     <Text variant="caption" style={{ color: colors.goldInk }}>{categoryLabel[s.category]}</Text>
                     <Text variant="title">{s.name}</Text>
                   </View>
-                  <Icon name="edit-2" size={16} />
+                  {me.isOwner ? <Icon name="edit-2" size={16} /> : null}
                 </View>
                 {s.description ? <Text variant="small">{s.description}</Text> : null}
-                <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 4 }}>
-                  <View>
+                <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10, marginTop: 4 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text variant="value" style={{ fontSize: fs(20) }}>{money(s.priceInCents)}</Text>
                     <View style={{ flexDirection: 'row', gap: 5, alignItems: 'center', marginTop: 2 }}>
                       <Icon name="clock" size={13} />

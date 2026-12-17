@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Switch, View } from 'react-native';
+import { View } from 'react-native';
 
 import { PlanPicker } from './PlanPicker';
 import { MoneyInput } from './MoneyInput';
-import { Banner, Button, Card, CardHeader, ChipGroup, Field, Input, Text } from './ui';
+import { Banner, Button, Card, CardHeader, ChipGroup, Field, Input, Text, Toggle } from './ui';
 import { friendlyError, useDb } from '@/data/store';
 import { formatPhone, maskPhone, money, normalizePhone } from '@/lib/format';
 import { planPrice } from '@/lib/plans';
@@ -68,12 +68,11 @@ export function AdminConfig() {
           <Text variant="small" style={{ flex: 1 }}>
             Quem cria a conta pode abrir o salão sem código e testar. Ao assinar, digita o código e continua com tudo o que cadastrou.
           </Text>
-          <Switch
+          <Toggle
             value={c.trialEnabled}
             onValueChange={(v) => set({ trialEnabled: v })}
             accessibilityLabel="Teste grátis ligado"
             trackColor={{ true: colors.brown, false: colors.line }}
-            thumbColor={colors.surface}
           />
         </View>
         {c.trialEnabled ? (

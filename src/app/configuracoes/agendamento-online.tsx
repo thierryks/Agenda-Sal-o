@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
-import { Banner, Button, Card, CardHeader, ChipGroup, Field, Icon, Input, Screen, Text } from '@/components/ui';
+import { Banner, Button, Card, CardHeader, ChipGroup, Field, Icon, Input, Screen, Text, Toggle } from '@/components/ui';
 import { bookingUrlFor, friendlyError, siteOrigin, useDb } from '@/data/store';
 import { copyOrShare, sendBookingLink } from '@/lib/bookingLink';
 import { duration, money } from '@/lib/format';
@@ -95,7 +95,7 @@ export default function OnlineBookingSettings() {
             <Text variant="title">Clientes marcam pelo link</Text>
             <Text variant="small">Mande o link no WhatsApp. A cliente escolhe serviço, dia e horário livre, e o horário cai na sua agenda.</Text>
           </View>
-          <Switch value={enabled} onValueChange={toggle} disabled={busy} accessibilityLabel="Agendamento pelo link ligado" trackColor={{ true: colors.brown, false: colors.line }} thumbColor={colors.surface} />
+          <Toggle value={enabled} onValueChange={toggle} disabled={busy} accessibilityLabel="Agendamento pelo link ligado" trackColor={{ true: colors.brown, false: colors.line }} />
         </View>
         {enabled && url ? (
           <>
@@ -131,7 +131,7 @@ export default function OnlineBookingSettings() {
           <Text variant="small" style={{ flex: 1 }}>
             {settings.bookingAutoConfirm ? 'O horário já entra confirmado na agenda.' : 'O horário entra como "Aguardando confirmação" e você confirma com a cliente.'}
           </Text>
-          <Switch value={!!settings.bookingAutoConfirm} onValueChange={(v) => updateSettings({ bookingAutoConfirm: v })} accessibilityLabel="Já entra confirmado" trackColor={{ true: colors.brown, false: colors.line }} thumbColor={colors.surface} />
+          <Toggle value={!!settings.bookingAutoConfirm} onValueChange={(v) => updateSettings({ bookingAutoConfirm: v })} accessibilityLabel="Já entra confirmado" trackColor={{ true: colors.brown, false: colors.line }} />
         </View>
         <Field label="Pode marcar até">
           <ChipGroup wrap options={MAX_DAYS.map((d) => ({ value: String(d), label: `${d} dias antes` }))} value={String(settings.bookingMaxDays ?? 30)} onChange={(v) => updateSettings({ bookingMaxDays: Number(v) })} />

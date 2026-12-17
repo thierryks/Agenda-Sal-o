@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
-import { Banner, Button, ChipGroup, Field, Input, Screen, Select, Text } from '@/components/ui';
+import { Banner, Button, ChipGroup, Field, Input, Screen, Select, Text, Toggle } from '@/components/ui';
 import { useDb } from '@/data/store';
 import { reopenSettings } from '@/lib/nav';
 import { timeToMinutes } from '@/lib/rules';
@@ -108,7 +108,7 @@ export default function ScheduleSettings() {
           <Text variant="label">Confirmar antes de cancelar</Text>
           <Text variant="caption">Pergunta antes de cancelar, marcar falta ou remarcar um atendimento.</Text>
         </View>
-        <Switch value={confirmDestructive} onValueChange={setConfirmDestructive} trackColor={{ true: colors.sage, false: colors.sandStrong }} thumbColor={colors.surface} accessibilityLabel="Confirmar antes de cancelar" />
+        <Toggle value={confirmDestructive} onValueChange={setConfirmDestructive} trackColor={{ true: colors.sage, false: colors.sandStrong }} accessibilityLabel="Confirmar antes de cancelar" />
       </View>
 
       <Button label="Salvar regras da agenda" size="lg" onPress={save} />

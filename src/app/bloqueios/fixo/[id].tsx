@@ -1,8 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
-import { Banner, Button, ChipGroup, ConfirmDialog, Field, Input, Screen, Select, Text } from '@/components/ui';
+import { Banner, Button, ChipGroup, ConfirmDialog, Field, Input, Screen, Select, Text, Toggle } from '@/components/ui';
 import { useDb, ValidationError } from '@/data/store';
 import { goBack } from '@/lib/nav';
 import { timeToMinutes } from '@/lib/rules';
@@ -63,7 +63,7 @@ export default function RecurringBlockScreen() {
           <Text variant="label">{active ? 'Ligado' : 'Desligado'}</Text>
           <Text variant="caption">{active ? 'Está bloqueando a agenda.' : 'Fica guardado, mas não bloqueia nada.'}</Text>
         </View>
-        <Switch value={active} onValueChange={setActive} trackColor={{ true: colors.sage, false: colors.sandStrong }} thumbColor={colors.surface} accessibilityLabel="Ligar ou desligar o horário fixo" />
+        <Toggle value={active} onValueChange={setActive} trackColor={{ true: colors.sage, false: colors.sandStrong }} accessibilityLabel="Ligar ou desligar o horário fixo" />
       </View>
 
       <Field label="Nome">

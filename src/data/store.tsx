@@ -325,6 +325,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [db, setDb] = useState<DbState>(() => emptyDb());
   // Referência sempre atual para validações síncronas.
   const dbRef = useRef(db);
+  // Quem está usando (para validações dentro das funções de gravação).
+  const meRef = useRef<{ isOwner: boolean }>({ isOwner: true });
   useLayoutEffect(() => {
     dbRef.current = db;
   }, [db]);
@@ -851,6 +853,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const saveService: DbContextValue['saveService'] = useCallback(
     (id, input) => {
+      if (cloudRef.current && !meRef.current.isOwner) throw new ValidationError('Só a dona do salão cadastra e muda serviços.');
       if (!Number.isInteger(input.priceInCents) || input.priceInCents < 0) throw new ValidationError('Preço inválido.');
       if (input.durationMinutes <= 0) throw new ValidationError('Duração inválida.');
       const d = dbRef.current;
@@ -923,6 +926,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
       name: mine.name,
     };
   }, [members, session]);
+  useLayoutEffect(() => {
+    meRef.current = me;
+  }, [me]);
 
   const plan = useMemo<PlanStatus>(() => {
     const t = db.tenants.find((x) => x.id === tenantId);

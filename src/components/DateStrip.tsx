@@ -1,4 +1,5 @@
-import { Pressable, ScrollView } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Pressable, ScrollView, type ScrollViewInstance } from 'react-native';
 
 import { addDays, longDate, parseDateKey, todayKey, weekdayShort } from '@/lib/format';
 import { isWorkingDay } from '@/lib/rules';
@@ -9,8 +10,18 @@ export function DateStrip({ value, onChange, start, count = 21 }: { value: strin
   const today = todayKey();
   const first = start ?? addDays(value, -3);
   const days = Array.from({ length: count }, (_, i) => addDays(first, i));
+  // Mostra o dia escolhido ao abrir (antes ele podia ficar fora da tela, no fim da lista).
+  const ref = useRef<ScrollViewInstance>(null);
+  const index = days.indexOf(value);
+  useEffect(() => {
+    if (index <= 0) return;
+    const t = setTimeout(() => ref.current?.scrollTo({ x: Math.max(0, (index - 1) * 62), animated: false }), 0);
+    return () => clearTimeout(t);
+    // Só ao abrir: depois, quem rola é a pessoa.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 16 }} style={{ marginHorizontal: -16, paddingLeft: 16, flexGrow: 0 }}>
+    <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 16 }} style={{ marginHorizontal: -16, paddingLeft: 16, flexGrow: 0 }}>
       {days.map((k) => {
         const active = k === value;
         const closed = !isWorkingDay(k);

@@ -1,9 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Switch, View } from 'react-native';
+import { View } from 'react-native';
 
 import { DateStrip } from '@/components/DateStrip';
-import { Banner, Button, ChipGroup, Field, Input, Screen, Select, Text } from '@/components/ui';
+import { Banner, Button, ChipGroup, Field, Input, Screen, Select, Text, Toggle } from '@/components/ui';
 import { useDb, ValidationError } from '@/data/store';
 import { addDays, capitalize, longDate, time, todayKey, toIso } from '@/lib/format';
 import { occupiesSchedule, overlaps, studioSettings, timeToMinutes } from '@/lib/rules';
@@ -76,7 +76,7 @@ export default function NewBlock() {
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Text variant="label" style={{ flex: 1 }}>Dia inteiro</Text>
-        <Switch value={allDay} onValueChange={setAllDay} trackColor={{ true: colors.sage, false: colors.sandStrong }} thumbColor={colors.surface} accessibilityLabel="Bloquear o dia inteiro" />
+        <Toggle value={allDay} onValueChange={setAllDay} trackColor={{ true: colors.sage, false: colors.sandStrong }} accessibilityLabel="Bloquear o dia inteiro" />
       </View>
 
       {!allDay ? (

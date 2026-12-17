@@ -1,6 +1,8 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import {
+  Switch,
+  type SwitchProps,
   ActivityIndicator,
   Image,
   Modal,
@@ -513,3 +515,16 @@ const styles = {
     return { minHeight: Math.round(46 * Math.max(1, ui.scale)), borderRadius: radius.field, borderWidth: 1, borderColor: colors.sandStrong, backgroundColor: colors.surface, paddingHorizontal: 14, fontFamily: fonts.sans, fontSize: fs(15), color: colors.ink };
   },
 };
+
+/** Chave liga/desliga com as cores do app (na web o botão vinha verde-água e, no modo escuro, a trilha sumia). */
+export function Toggle({ trackColor, ...rest }: SwitchProps) {
+  const on = (trackColor as { true?: string } | undefined)?.true ?? colors.sage;
+  return (
+    <Switch
+      {...rest}
+      trackColor={{ true: on, false: colors.sandStrong }}
+      thumbColor={colors.surface}
+      {...({ activeThumbColor: colors.surface, activeTrackColor: on } as object)}
+    />
+  );
+}
