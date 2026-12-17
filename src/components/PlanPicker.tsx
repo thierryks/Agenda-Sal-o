@@ -1,5 +1,6 @@
 import { Pressable, View } from 'react-native';
 
+import { useDb } from '@/data/store';
 import { money } from '@/lib/format';
 import { planDescription, planLabel, planPrice } from '@/lib/plans';
 import { colors, fonts, fs } from '@/lib/theme';
@@ -8,6 +9,7 @@ import { Card, Icon, IconButton, Text } from './ui';
 
 /** Escolha do plano: individual ou equipe, com o número de pessoas e o preço por mês. */
 export function PlanPicker({ plan, seats, onChange, minSeats = 2 }: { plan: PlanId; seats: number; onChange: (plan: PlanId, seats: number) => void; minSeats?: number }) {
+  const { appConfig } = useDb();
   const option = (id: PlanId) => {
     const active = plan === id;
     const n = id === 'individual' ? 1 : Math.max(seats, minSeats, 2);
@@ -17,7 +19,7 @@ export function PlanPicker({ plan, seats, onChange, minSeats = 2 }: { plan: Plan
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Icon name={id === 'individual' ? 'user' : 'users'} color={colors.goldInk} />
             <Text variant="title" style={{ flex: 1 }}>{planLabel[id]}</Text>
-            <Text style={{ fontFamily: fonts.sansSemibold, fontSize: fs(15), color: colors.brown }}>{money(planPrice(id, n))}/mês</Text>
+            <Text style={{ fontFamily: fonts.sansSemibold, fontSize: fs(15), color: colors.brown }}>{money(planPrice(id, n, appConfig.prices))}/mês</Text>
             <Icon name={active ? 'check-circle' : 'circle'} color={active ? colors.sage : colors.muted} />
           </View>
           <Text variant="small">{planDescription[id]}</Text>

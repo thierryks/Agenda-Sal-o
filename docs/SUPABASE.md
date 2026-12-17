@@ -14,7 +14,8 @@ O app hoje guarda tudo no próprio aparelho. Esta pasta já deixa pronto o banco
 - `supabase/migrations/20261217054500_seguranca.sql`: revisão de segurança. Equipe só entra por convite (sem burlar vagas), nada aponta para dados de outro salão, convite só com e-mail confirmado, plano vencido não grava nada pela API, salão novo só com código e ninguém lista as logos dos outros.
 - `supabase/seed.sql`: os mesmos dados fictícios do app, com datas contadas a partir de hoje.
 - `src/data/supabase/mappers.ts`: converte as tabelas para os tipos do app e de volta.
-- `supabase/migrations/20261217060000_admin_gerenciar_saloes.sql`: o administrador renova, muda plano e vagas, suspende e reativa cada salão direto no painel, com histórico. Rode por último, depois de todas as outras.
+- `supabase/migrations/20261217060000_admin_gerenciar_saloes.sql`: o administrador renova, muda plano e vagas, suspende e reativa cada salão direto no painel, com histórico. Rode depois de todas as anteriores.
+- `supabase/migrations/20261217070000_config_e_teste_gratis.sql`: aba Configurações do painel (preços dos planos, seu contato e como pagar) e teste grátis sem código, por um tempo que você escolhe. Rode por último.
 
 O esquema foi testado num Postgres 16. A migração e o seed rodam sem erro. Um horário sobreposto é recusado. Quem é de outra loja não vê nada, e o histórico de status é gravado sozinho.
 
@@ -101,6 +102,7 @@ Não há pagamento dentro do app. A cliente paga por fora (Pix, transferência) 
 5. **Renovar ou aumentar vagas:** gere outro código. A dona ativa em *Configurações › Plano*. A validade soma com os dias que ainda faltam. A opção "Só vagas" muda o número de pessoas sem mexer na data.
 6. **Vencimento:** 7 dias antes, a dona vê um aviso no topo do app. Depois que vence, o app mostra só a tela para digitar um novo código (os dados ficam guardados). No painel, a aba **Salões** mostra quem está vencido ou perto de vencer.
 7. **Gerenciar um salão sem código novo:** na aba **Salões**, toque no salão. Dá para renovar (+1, 3, 6 ou 12 meses, somando com o que falta), mudar o plano e o número de pessoas (nunca abaixo de quem já tem acesso), suspender com um motivo e reativar. Salão suspenso fica travado na tela do plano, também no servidor, e os dados continuam guardados. Embaixo aparece o histórico: códigos ativados, renovações, mudanças de plano e suspensões. Precisa da migração `20261217060000_admin_gerenciar_saloes.sql`.
+8. **Configurações do painel:** na aba **Configurações** você muda os preços que aparecem no app, coloca seu nome, WhatsApp e como pagar (aparecem para a dona quando o plano ou o teste acaba), liga ou desliga o **teste grátis** e escolhe quantos dias e qual plano ele libera. Cada e-mail ganha um teste só. Quando a dona digita um código pago, o salão continua o mesmo, com tudo o que ela cadastrou. Lá também tem o botão **Abrir demonstração**, com um salão de exemplo que não salva nada. Precisa da migração `20261217070000_config_e_teste_gratis.sql`.
 
 O plano, as vagas e a validade só mudam por código: o banco recusa qualquer outra alteração. Os preços de referência mostrados no app ficam em `src/lib/plans.ts`.
 

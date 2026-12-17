@@ -126,7 +126,7 @@ export function emptyDb(): DbState {
 /** Dados fictícios (a demonstração saiu do login; fica para testes). */
 export function createSeed(now = Date.now()): DbState {
   const professionals = [
-    { id: 'prof_leticia', tenantId: TENANT_ID, name: 'Letícia Mariana', active: true, specialties: ['lash', 'sobrancelha'] as Specialty[], color: '#b8860b' },
+    { id: 'prof_leticia', tenantId: TENANT_ID, name: 'Ana Souza', active: true, specialties: ['lash', 'sobrancelha'] as Specialty[], color: '#b8860b' },
     { id: 'prof_parceira', tenantId: TENANT_ID, name: 'Bruna Teixeira (demo)', active: true, specialties: ['lash'] as Specialty[], color: '#7a5c8e' },
     { id: 'prof_outra', tenantId: OTHER_TENANT_ID, name: 'Profissional de outra empresa', active: true, specialties: ['nail'] as Specialty[], color: '#4f6e4b' },
   ];
@@ -178,9 +178,9 @@ export function createSeed(now = Date.now()): DbState {
   });
   return {
     version: DB_VERSION,
-    settings: [{ ...defaultSettings(TENANT_ID), storeName: 'Letícia Mariana', tagline: 'Beauty', ownerName: 'Letícia Mariana' }, { ...defaultSettings(OTHER_TENANT_ID), storeName: 'Outra empresa', ownerName: 'Outra pessoa' }],
+    settings: [{ ...defaultSettings(TENANT_ID), storeName: 'Studio Demonstração', tagline: '', ownerName: 'Ana Souza' }, { ...defaultSettings(OTHER_TENANT_ID), storeName: 'Outra empresa', ownerName: 'Outra pessoa' }],
     tenants: [
-      { id: TENANT_ID, name: 'Letícia Mariana Beauty · Studio Centro', active: true, plan: 'equipe', seats: 2 },
+      { id: TENANT_ID, name: 'Studio Demonstração', active: true, plan: 'equipe', seats: 2 },
       { id: OTHER_TENANT_ID, name: 'Outra empresa (teste de isolamento)', active: true },
     ],
     professionals,

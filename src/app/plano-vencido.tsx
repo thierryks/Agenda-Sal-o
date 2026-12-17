@@ -1,7 +1,7 @@
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PlanCodeHelp } from '@/components/PlanCodeHelp';
+import { PlanCodeHelp, SellerContact } from '@/components/PlanCodeHelp';
 import { PlanSummary, RedeemCodeForm } from '@/components/PlanCode';
 import { Button, Logo, Text } from '@/components/ui';
 import { useDb } from '@/data/store';
@@ -19,12 +19,16 @@ export default function PlanExpiredScreen() {
             <Logo size={64} />
           </View>
           <View>
-            <Text variant="display" style={{ fontSize: fs(22) }}>{plan.suspended ? 'Acesso suspenso' : plan.paidUntil ? 'O plano venceu' : 'Ative o seu plano'}</Text>
+            <Text variant="display" style={{ fontSize: fs(22) }}>{plan.suspended ? 'Acesso suspenso' : plan.trial ? 'O teste grátis acabou' : plan.paidUntil ? 'O plano venceu' : 'Ative o seu plano'}</Text>
             <Text variant="small" style={{ marginTop: 4 }}>
               {plan.suspended
                 ? me.isOwner
                   ? 'Seus dados continuam guardados. O acesso deste salão foi suspenso. Fale com quem te passou o código de ativação para liberar de novo.'
                   : 'Seus dados continuam guardados. O acesso deste salão foi suspenso. Fale com a dona do salão.'
+                : plan.trial
+                  ? me.isOwner
+                    ? 'Tudo o que você cadastrou continua guardado. Assine e digite o código de ativação para continuar de onde parou.'
+                    : 'Seus dados continuam guardados. Peça para a dona do salão assinar o plano.'
                 : me.isOwner
                 ? 'Seus dados continuam guardados. Digite um código de ativação para voltar a usar a agenda.'
                 : 'Seus dados continuam guardados. Peça para a dona do salão renovar o plano.'}
@@ -36,6 +40,8 @@ export default function PlanExpiredScreen() {
               <RedeemCodeForm />
               <PlanCodeHelp />
             </>
+          ) : me.isOwner && plan.suspended ? (
+            <SellerContact />
           ) : null}
           <Button label="Sair" variant="ghost" onPress={signOut} />
         </View>

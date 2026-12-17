@@ -1,6 +1,6 @@
 import type { AgendaAccess, FinanceAccess, PlanId } from './types';
 
-// Valores de exemplo: ajuste aqui os preços reais dos planos.
+// Valores de exemplo, usados até o administrador salvar os preços no painel (aba Configurações).
 // Não há cobrança dentro do app: a cliente paga por fora (Pix, transferência) e
 // recebe um código de ativação gerado no painel do administrador.
 export const PLAN_PRICES = {
@@ -26,9 +26,12 @@ export function formatCode(code: string): string {
   return c.length > 4 ? `${c.slice(0, 4)}-${c.slice(4, 8)}` : c;
 }
 
-export function planPrice(plan: PlanId, seats: number): number {
-  if (plan === 'individual') return PLAN_PRICES.individual;
-  return PLAN_PRICES.equipeBase + Math.max(0, seats - 2) * PLAN_PRICES.equipeExtraPerson;
+export type PlanPrices = { individual: number; equipeBase: number; equipeExtraPerson: number };
+
+/** Preço por mês. Os valores vêm das configurações do painel (ou os de exemplo acima). */
+export function planPrice(plan: PlanId, seats: number, prices: PlanPrices = PLAN_PRICES): number {
+  if (plan === 'individual') return prices.individual;
+  return prices.equipeBase + Math.max(0, seats - 2) * prices.equipeExtraPerson;
 }
 
 export const planLabel: Record<PlanId, string> = {

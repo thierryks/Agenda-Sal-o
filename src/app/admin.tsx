@@ -3,6 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 
+import { AdminConfig } from '@/components/AdminConfig';
 import { PlanPicker } from '@/components/PlanPicker';
 import { Badge, Banner, Button, Card, CardHeader, ChipGroup, ConfirmDialog, Field, IconButton, Input, Screen, Text } from '@/components/ui';
 import { friendlyError, PLAN_WARNING_DAYS, useDb, useNow } from '@/data/store';
@@ -12,12 +13,12 @@ import { CODE_DURATIONS, durationLabel, formatCode, planLabel, planPrice } from 
 import { colors, fonts, fs } from '@/lib/theme';
 import type { ActivationCode, AdminTenant, PlanId } from '@/lib/types';
 
-type Tab = 'novo' | 'codigos' | 'saloes';
+type Tab = 'novo' | 'codigos' | 'saloes' | 'config';
 const DAY = 86_400_000;
 
 /** Painel do dono do sistema: gera códigos de ativação e acompanha os salões. */
 export default function AdminScreen() {
-  const { session, admin, signOut } = useDb();
+  const { session, admin, signOut, appConfig } = useDb();
   const [tab, setTab] = useState<Tab>('novo');
   const [plan, setPlan] = useState<PlanId>('individual');
   const [seats, setSeats] = useState(1);
@@ -85,10 +86,12 @@ export default function AdminScreen() {
   return (
     <Screen padBottom={48}>
       <ChipGroup
+        wrap
         options={[
           { value: 'novo', label: 'Gerar código' },
           { value: 'codigos', label: `Códigos (${free.length})` },
           { value: 'saloes', label: `Salões (${tenants.length})` },
+          { value: 'config', label: 'Configurações' },
         ]}
         value={tab}
         onChange={setTab}
@@ -123,7 +126,7 @@ export default function AdminScreen() {
           <Field label="Para quem" optional hint="Só para você lembrar, por exemplo o nome da cliente.">
             <Input value={note} onChangeText={setNote} placeholder="Ex.: Studio da Ana" maxLength={120} />
           </Field>
-          <Text variant="caption">Valor de referência: {money(planPrice(plan, plan === 'individual' ? 1 : seats))}/mês.</Text>
+          <Text variant="caption">Valor de referência: {money(planPrice(plan, plan === 'individual' ? 1 : seats, appConfig.prices))}/mês.</Text>
           <Button label={loading ? 'Gerando…' : 'Gerar código'} icon="key" size="lg" onPress={generate} loading={loading} />
         </>
       ) : null}
@@ -169,7 +172,7 @@ export default function AdminScreen() {
                     <Text variant="title" style={{ flex: 1 }} numberOfLines={1}>{t.name}</Text>
                     <Badge
                       tone={!t.active || left <= 0 ? 'clay' : left <= PLAN_WARNING_DAYS ? 'amber' : 'sage'}
-                      label={!t.active ? 'Suspenso' : left <= 0 ? (t.paidUntil ? 'Vencido' : 'Sem código') : `${left} dias`}
+                      label={!t.active ? 'Suspenso' : t.trial ? (left <= 0 ? 'Teste acabou' : `Teste · ${left} dias`) : left <= 0 ? (t.paidUntil ? 'Vencido' : 'Sem código') : `${left} dias`}
                     />
                     <Feather name="chevron-right" size={18} color={colors.muted} />
                   </View>
@@ -184,6 +187,8 @@ export default function AdminScreen() {
           <Text variant="caption">Toque num salão para renovar, mudar o plano e as vagas, ou suspender, sem precisar de código novo.</Text>
         </View>
       ) : null}
+
+      {tab === 'config' ? <AdminConfig /> : null}
 
       {session.needsStore ? <Button label="Criar o meu salão" icon="plus" variant="secondary" onPress={() => openScreen('/criar-loja')} /> : null}
       <Button label="Sair" icon="log-out" variant="ghost" onPress={signOut} />

@@ -34,7 +34,7 @@ function when(iso: string) {
 /** Painel do administrador: plano de um salão (renovar, mudar plano, suspender) e o histórico. */
 export default function AdminTenantScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { session, admin } = useDb();
+  const { session, admin, appConfig } = useDb();
   const now = useNow();
   const [tenant, setTenant] = useState<AdminTenant | null | undefined>(undefined);
   const [events, setEvents] = useState<PlanEvent[]>([]);
@@ -108,6 +108,8 @@ export default function AdminTenantScreen() {
 
   const badge = !t.active
     ? { tone: 'clay' as const, label: 'Suspenso' }
+    : t.trial && left > 0
+      ? { tone: 'amber' as const, label: `Teste · ${left === 1 ? '1 dia' : `${left} dias`}` }
     : left <= 0
       ? { tone: 'clay' as const, label: t.paidUntil ? 'Vencido' : 'Sem código' }
       : { tone: left <= PLAN_WARNING_DAYS ? ('amber' as const) : ('sage' as const), label: left === 1 ? '1 dia' : `${left} dias` };
@@ -121,10 +123,10 @@ export default function AdminTenantScreen() {
         </View>
         {t.ownerEmail ? <Text variant="small" selectable>{t.ownerEmail}</Text> : null}
         <Text variant="small">
-          {planLabel[t.plan]} · {t.used} de {t.seats} {t.seats === 1 ? 'acesso' : 'acessos'} em uso · {money(planPrice(t.plan, t.seats))}/mês
+          {planLabel[t.plan]} · {t.used} de {t.seats} {t.seats === 1 ? 'acesso' : 'acessos'} em uso · {money(planPrice(t.plan, t.seats, appConfig.prices))}/mês
         </Text>
         <Text variant="label" style={{ color: !t.active || left <= 0 ? colors.clay : left <= PLAN_WARNING_DAYS ? colors.amber : colors.sage }}>
-          {t.paidUntil ? `${left <= 0 ? 'Venceu em' : 'Vale até'} ${mediumDate(dateKeyOf(t.paidUntil))}` : 'Ainda sem plano ativo'}
+          {t.paidUntil ? `${t.trial ? (left <= 0 ? 'Teste grátis acabou em' : 'Teste grátis até') : left <= 0 ? 'Venceu em' : 'Vale até'} ${mediumDate(dateKeyOf(t.paidUntil))}` : 'Ainda sem plano ativo'}
         </Text>
         <Text variant="caption">Cliente desde {mediumDate(dateKeyOf(t.createdAt))}</Text>
       </Card>
@@ -154,7 +156,7 @@ export default function AdminTenantScreen() {
         {chosenPlan === 'individual' && t.used > 1 ? (
           <Text variant="caption" style={{ color: colors.clay }}>Este salão tem {t.used} pessoas com acesso ou convidadas. Para virar Individual, a dona precisa tirar as outras antes.</Text>
         ) : null}
-        <Text variant="caption">A validade não muda. Valor de referência: {money(planPrice(chosenPlan, chosenPlan === 'individual' ? 1 : chosenSeats))}/mês.</Text>
+        <Text variant="caption">A validade não muda. Valor de referência: {money(planPrice(chosenPlan, chosenPlan === 'individual' ? 1 : chosenSeats, appConfig.prices))}/mês.</Text>
         <Button
           label="Salvar plano"
           icon="check"

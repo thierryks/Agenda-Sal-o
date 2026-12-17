@@ -6,8 +6,9 @@ import { Platform } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { dateKeyOf, newId } from '@/lib/format';
+import { PLAN_PRICES } from '@/lib/plans';
 import { endAtFor, expandRecurring, findBlockConflicts, findConflicts, nextStatuses, sortByStart, timeToMinutes } from '@/lib/rules';
-import type { ActivationCode, AdminTenant, AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, DbState, Expense, FinanceAccess, Invite, Member, PaymentMethod, PlanEvent, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
+import type { ActivationCode, AdminTenant, AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, DbState, Expense, FinanceAccess, Invite, AppConfig, Member, PaymentMethod, PlanEvent, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
 import { createSeed, DB_VERSION, defaultSettings, emptyDb, TENANT_ID } from './seed';
 import { supabase } from './supabase/client';
 import * as remote from './supabase/remote';
@@ -19,7 +20,7 @@ const AUTH_KEY = 'lmbeauty:auth';
 const CLOUD_KEY = 'lmbeauty:cloud-cache';
 
 // Conta de demonstração (etapa sem backend). Trocar por autenticação real depois.
-export const DEMO_LOGIN = { phone: '5521900000000', password: 'cilios2026', userName: 'Letícia Mariana' };
+export const DEMO_LOGIN = { phone: '5521900000000', password: 'cilios2026', userName: 'Ana Souza' };
 
 export class ConflictError extends Error {
   constructor(public conflicts: Appointment[], public blocks: TimeBlock[] = []) {
@@ -44,7 +45,21 @@ export interface Session {
   needsStore?: boolean;
   /** Dono do sistema: gera códigos de ativação no painel do administrador. */
   isAdmin?: boolean;
+  /** Demonstração aberta pelo painel do administrador: ao sair, volta para a conta dele. */
+  demoFromAdmin?: boolean;
 }
+
+/** Usado até carregar as configurações do servidor (ou antes da migração delas). */
+export const DEFAULT_APP_CONFIG: AppConfig = {
+  prices: { ...PLAN_PRICES },
+  trialEnabled: false,
+  trialDays: 7,
+  trialPlan: 'equipe',
+  trialSeats: 2,
+  sellerName: '',
+  sellerWhatsapp: '',
+  paymentInfo: '',
+};
 
 /** Bloqueios de um dia mais os horários fixos que caem entre as datas do período. */
 function blocksAround(d: DbState, startAt: string, endAt: string): TimeBlock[] {
@@ -185,6 +200,8 @@ export interface PlanStatus {
   expired: boolean;
   /** Salão suspenso pelo administrador (um código não libera). */
   suspended?: boolean;
+  /** Salão no teste grátis. */
+  trial?: boolean;
 }
 
 /** Quantos dias antes de vencer o app começa a avisar. */
@@ -203,6 +220,13 @@ interface DbContextValue {
   signUp(name: string, email: string, password: string): Promise<'ok' | 'confirm'>;
   /** Cria a loja com o código de ativação recebido depois do pagamento. */
   createMyStore(storeName: string, ownerName: string, code: string): Promise<void>;
+  /** Esta conta pode abrir o salão em teste grátis (sem código). */
+  trialAvailable: boolean;
+  startTrial(storeName: string, ownerName: string): Promise<void>;
+  /** Preços, contato do vendedor e regras do teste grátis (painel do administrador). */
+  appConfig: AppConfig;
+  /** Abre a demonstração com dados fictícios, sem sair da conta. Nada vai para o servidor. */
+  openDemo(): void;
   /** Quem está usando e o que pode ver. Na demonstração, a dona. */
   me: Me;
   /** Plano da loja e vagas usadas (pessoas com login + convites pendentes). */
@@ -221,6 +245,7 @@ interface DbContextValue {
     setPlan(tenantId: string, plan: PlanId, seats: number): Promise<void>;
     setActive(tenantId: string, active: boolean, reason: string): Promise<void>;
     events(tenantId: string): Promise<PlanEvent[]>;
+    saveConfig(c: AppConfig): Promise<void>;
   };
   inviteMember(input: { email: string; professionalId?: string; agendaAccess: AgendaAccess; financeAccess: FinanceAccess }): Invite;
   cancelInvite(id: string): void;
@@ -289,6 +314,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // Hora usada para ver se o plano venceu: atualiza ao entrar e ao baixar os dados de novo.
   const [planNow, setPlanNow] = useState(() => Date.now());
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [appConfig, setAppConfig] = useState<AppConfig>(DEFAULT_APP_CONFIG);
+  const [trialAvailable, setTrialAvailable] = useState(false);
+  const loadConfig = useCallback(() => {
+    remote
+      .loadAppConfig()
+      .then((c) => c && setAppConfig(c))
+      .catch(() => {});
+  }, []);
   const loaded = useRef(false);
   const cloud = session?.mode === 'cloud' && !session.needsStore;
   const cloudRef = useRef<{ userId: string; tenantId: string } | null>(null);
@@ -309,6 +342,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
             if (migrated && migrated.tenants[0]?.id === saved.tenantId) setDb(migrated);
             if (!saved.needsStore) cloudRef.current = { userId: saved.userId ?? data.session.user.id, tenantId: saved.tenantId };
             setSession(saved);
+            loadConfig();
+            if (saved.needsStore) remote.trialAvailable().then(setTrialAvailable).catch(() => {});
             if (!saved.needsStore) {
               remote
                 .loadTenant(saved.tenantId, data.session.user.id, DB_VERSION)
@@ -330,11 +365,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setReady(true);
       }
     })();
-  }, []);
+  }, [loadConfig]);
 
   // Grava no aparelho com um pequeno atraso, para não travar a tela a cada toque.
   // A demonstração e a conta on-line ficam em lugares separados.
-  const storeKey = session?.mode === 'cloud' ? (session.needsStore ? null : CLOUD_KEY) : session ? DB_KEY : null;
+  // A demonstração aberta pelo painel fica só na memória.
+  const storeKey = session?.mode === 'cloud' ? (session.needsStore ? null : CLOUD_KEY) : session && !session.demoFromAdmin ? DB_KEY : null;
   useEffect(() => {
     if (!loaded.current || !storeKey) return;
     const t = setTimeout(() => {
@@ -395,7 +431,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [refresh],
   );
 
+  /** Depois do login no Supabase: acha a loja e baixa os dados. */
+  const finishCloudLoginRef = useRef<(user: { id: string; email?: string; user_metadata?: { full_name?: string } }) => Promise<void>>(async () => {});
+
   const signOut = useCallback(async () => {
+    if (session?.demoFromAdmin) {
+      // Sai da demonstração e volta para a conta do administrador.
+      const empty = emptyDb();
+      dbRef.current = empty;
+      setDb(empty);
+      const { data } = await supabase.auth.getUser();
+      if (data.user) {
+        await finishCloudLoginRef.current(data.user);
+        return;
+      }
+    }
     if (cloudRef.current || session?.mode === 'cloud') {
       cloudRef.current = null;
       await supabase.auth.signOut().catch(() => {});
@@ -407,13 +457,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
     await AsyncStorage.removeItem(SESSION_KEY);
     setSyncError(null);
     setSession(null);
-  }, [session?.mode]);
+  }, [session?.mode, session?.demoFromAdmin]);
 
-  /** Depois do login no Supabase: acha a loja e baixa os dados. */
   const finishCloudLogin = useCallback(async (user: { id: string; email?: string; user_metadata?: { full_name?: string } }) => {
     const userName = user.user_metadata?.full_name || user.email || 'Minha conta';
     const [tid, isAdmin] = await Promise.all([remote.myTenantId(user.id), remote.isAdmin()]);
+    loadConfig();
     if (!tid) {
+      setTrialAvailable(await remote.trialAvailable());
       const s: Session = { mode: 'cloud', userId: user.id, email: user.email, userName, tenantId: '', needsStore: true, isAdmin };
       await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s));
       setSession(s);
@@ -428,6 +479,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setSyncError(null);
     setPlanNow(Date.now());
     setSession(s);
+  }, [loadConfig]);
+  useLayoutEffect(() => {
+    finishCloudLoginRef.current = finishCloudLogin;
+  }, [finishCloudLogin]);
+
+  const openDemo = useCallback(() => {
+    cloudRef.current = null;
+    const fresh = createSeed();
+    dbRef.current = fresh;
+    setDb(fresh);
+    setSyncError(null);
+    // Não grava a sessão: ao recarregar a página, volta para a conta.
+    setSession({ userName: DEMO_LOGIN.userName, tenantId: TENANT_ID, mode: 'demo', demoFromAdmin: true });
   }, []);
 
   const signInEmail = useCallback(
@@ -456,6 +520,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const { data } = authCheck(await supabase.auth.getUser());
       if (!data.user) throw new ValidationError('Entre de novo na sua conta.');
       await remote.createStore(storeName.trim(), ownerName.trim(), clean);
+      await finishCloudLogin(data.user);
+    },
+    [finishCloudLogin],
+  );
+
+  const startTrial = useCallback(
+    async (storeName: string, ownerName: string) => {
+      const { data } = authCheck(await supabase.auth.getUser());
+      if (!data.user) throw new ValidationError('Entre de novo na sua conta.');
+      await remote.createTrialStore(storeName.trim(), ownerName.trim());
       await finishCloudLogin(data.user);
     },
     [finishCloudLogin],
@@ -841,7 +915,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     const until = t?.paidUntil ? new Date(t.paidUntil).getTime() : NaN;
     const daysLeft = Number.isFinite(until) ? Math.ceil((until - planNow) / 86_400_000) : -1;
     const suspended = t?.active === false;
-    return { plan: p, seats, used, paidUntil: t?.paidUntil ?? null, daysLeft, suspended, expired: suspended || !Number.isFinite(until) || until <= planNow };
+    return { plan: p, seats, used, paidUntil: t?.paidUntil ?? null, daysLeft, suspended, trial: t?.trial === true, expired: suspended || !Number.isFinite(until) || until <= planNow };
   }, [db.tenants, tenantId, members.length, invites.length, cloud, planNow]);
 
   /** Quem aparece na agenda para a pessoa: tudo (dona e quem vê a equipe) ou só ela. */
@@ -882,6 +956,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setPlan: (t: string, p: PlanId, seats: number) => remote.adminSetPlan(t, p, seats),
       setActive: (t: string, active: boolean, reason: string) => remote.adminSetActive(t, active, reason.trim()),
       events: (t: string) => remote.adminTenantEvents(t),
+      saveConfig: async (c: AppConfig) => {
+        await remote.adminUpdateConfig(c);
+        const fresh = await remote.loadAppConfig();
+        if (fresh) setAppConfig(fresh);
+      },
     }),
     [],
   );
@@ -956,6 +1035,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const value = useMemo<DbContextValue>(() => ({
     ready,
     session,
+    trialAvailable,
+    startTrial,
+    appConfig,
+    openDemo,
     signIn,
     signOut,
     cloud,
@@ -1005,7 +1088,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     settings,
     updateSettings,
     resetDemo,
-  }), [ready, session, signIn, signOut, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveRecurringBlock, removeRecurringBlock, saveExpense, removeExpense, changePassword, resetPassword, findClientByPhone, createClient, updateClient, setClientActive, saveService, saveProfessional, bookableProfessionals, visibleProfessionals, financeAppointments, me, plan, members, invites, redeemCode, admin, inviteMember, cancelInvite, setMemberAccess, removeMember, settings, updateSettings, resetDemo]);
+  }), [ready, session, trialAvailable, startTrial, appConfig, openDemo, signIn, signOut, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveRecurringBlock, removeRecurringBlock, saveExpense, removeExpense, changePassword, resetPassword, findClientByPhone, createClient, updateClient, setClientActive, saveService, saveProfessional, bookableProfessionals, visibleProfessionals, financeAppointments, me, plan, members, invites, redeemCode, admin, inviteMember, cancelInvite, setMemberAccess, removeMember, settings, updateSettings, resetDemo]);
 
   return <DbContext.Provider value={value}>{children}</DbContext.Provider>;
 }

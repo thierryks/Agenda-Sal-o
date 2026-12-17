@@ -13,7 +13,7 @@ const financeOptions = (Object.keys(financeAccessLabel) as FinanceAccess[]).map(
 
 /** Dona: quem tem login na loja, convites e o que cada pessoa pode ver. */
 export default function AccessSettings() {
-  const { cloud, plan, members, invites, scoped, inviteMember, cancelInvite, setMemberAccess, removeMember } = useDb();
+  const { cloud, appConfig, plan, members, invites, scoped, inviteMember, cancelInvite, setMemberAccess, removeMember } = useDb();
   const [email, setEmail] = useState('');
   const [professionalId, setProfessionalId] = useState('');
   const [agenda, setAgenda] = useState<AgendaAccess>('view_team');
@@ -43,7 +43,7 @@ export default function AccessSettings() {
       <Card style={{ gap: 6 }}>
         <Text variant="caption">Plano</Text>
         <Text variant="title">
-          {planLabel[plan.plan]} · {money(planPrice(plan.plan, plan.seats))}/mês
+          {planLabel[plan.plan]} · {money(planPrice(plan.plan, plan.seats, appConfig.prices))}/mês
         </Text>
         <Text variant="small">
           {plan.used} de {plan.seats} {plan.seats === 1 ? 'acesso usado' : 'acessos usados'} (contando convites que ainda não foram aceitos).

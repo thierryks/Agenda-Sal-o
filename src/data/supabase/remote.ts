@@ -1,6 +1,6 @@
 // Leitura e gravação no Supabase. A camada de dados (store.tsx) chama estas funções
 // quando a pessoa entra com uma conta de verdade (e-mail e senha).
-import type { ActivationCode, AdminTenant, Appointment, PlanEvent, Client, DbState, Expense, Invite, Member, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
+import type { ActivationCode, AdminTenant, AppConfig, Appointment, PlanEvent, Client, DbState, Expense, Invite, Member, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
 import { supabase } from './client';
 import {
   recurringFromRow,
@@ -91,9 +91,61 @@ export async function adminCodes(): Promise<ActivationCode[]> {
 
 export async function adminTenants(): Promise<AdminTenant[]> {
   const rows = check(await supabase.rpc('admin_tenants')) as unknown as {
-    id: string; name: string; owner_email: string | null; plan: PlanId; seats: number; used: number; paid_until: string | null; created_at: string; active: boolean | null;
+    id: string; name: string; owner_email: string | null; plan: PlanId; seats: number; used: number; paid_until: string | null; created_at: string; active: boolean | null; trial?: boolean | null;
   }[];
-  return rows.map((r) => ({ id: r.id, name: r.name, ownerEmail: r.owner_email, plan: r.plan, seats: r.seats, used: r.used, paidUntil: r.paid_until, createdAt: r.created_at, active: r.active !== false }));
+  return rows.map((r) => ({ id: r.id, name: r.name, ownerEmail: r.owner_email, plan: r.plan, seats: r.seats, used: r.used, paidUntil: r.paid_until, createdAt: r.created_at, active: r.active !== false, trial: r.trial === true }));
+}
+
+type AppConfigRow = {
+  price_individual: number; price_team_base: number; price_team_extra: number;
+  trial_enabled: boolean; trial_days: number; trial_plan: PlanId; trial_seats: number;
+  seller_name: string; seller_whatsapp: string; payment_info: string;
+};
+
+/** Configurações do sistema. Antes da migração (tabela não existe) devolve null. */
+export async function loadAppConfig(): Promise<AppConfig | null> {
+  const r = await supabase.from('app_config').select('*').maybeSingle();
+  if (r.error || !r.data) return null;
+  const c = r.data as AppConfigRow;
+  return {
+    prices: { individual: c.price_individual, equipeBase: c.price_team_base, equipeExtraPerson: c.price_team_extra },
+    trialEnabled: c.trial_enabled,
+    trialDays: c.trial_days,
+    trialPlan: c.trial_plan,
+    trialSeats: c.trial_seats,
+    sellerName: c.seller_name,
+    sellerWhatsapp: c.seller_whatsapp,
+    paymentInfo: c.payment_info,
+  };
+}
+
+export async function adminUpdateConfig(c: AppConfig) {
+  check(
+    await supabase.rpc('admin_update_config', {
+      cfg: {
+        price_individual: c.prices.individual,
+        price_team_base: c.prices.equipeBase,
+        price_team_extra: c.prices.equipeExtraPerson,
+        trial_enabled: c.trialEnabled,
+        trial_days: c.trialDays,
+        trial_plan: c.trialPlan,
+        trial_seats: c.trialSeats,
+        seller_name: c.sellerName,
+        seller_whatsapp: c.sellerWhatsapp,
+        payment_info: c.paymentInfo,
+      },
+    }),
+  );
+}
+
+/** Esta conta ainda pode abrir um salão em teste grátis? */
+export async function trialAvailable(): Promise<boolean> {
+  const r = await supabase.rpc('trial_available');
+  return !r.error && r.data === true;
+}
+
+export async function createTrialStore(storeName: string, ownerName: string): Promise<string> {
+  return check(await supabase.rpc('create_trial_tenant', { store_name: storeName, owner_name: ownerName })) as string;
 }
 
 /** Soma dias à validade do salão. Devolve a nova validade. */
@@ -157,7 +209,8 @@ function logoUrl(path: string | null, version: string): string | undefined {
 /** Baixa tudo da loja e monta o mesmo formato que o app usa no modo demonstração. */
 export async function loadTenant(tenantId: string, userId: string, version: number): Promise<DbState> {
   const [tenant, settings, profile, professionals, services, clients, appointments, blocks, expenses, members, invites, recurring] = await Promise.all([
-    supabase.from('tenants').select('id, name, active, plan, seats, paid_until').eq('id', tenantId).single(),
+    // '*': funciona antes e depois da migração do teste grátis (coluna trial).
+    supabase.from('tenants').select('*').eq('id', tenantId).single(),
     supabase.from('tenant_settings').select('*').eq('tenant_id', tenantId).single(),
     supabase.from('profiles').select('full_name').eq('id', userId).maybeSingle(),
     supabase.from('professionals').select('id, tenant_id, name, active, specialties, color').eq('tenant_id', tenantId).order('created_at'),
@@ -182,7 +235,7 @@ export async function loadTenant(tenantId: string, userId: string, version: numb
   const ownerName = (check(profile) as { full_name: string } | null)?.full_name || 'Minha conta';
   return {
     version,
-    tenants: [{ id: t.id, name: t.name, active: t.active, plan: t.plan, seats: t.seats, paidUntil: t.paid_until }],
+    tenants: [{ id: t.id, name: t.name, active: t.active, plan: t.plan, seats: t.seats, paidUntil: t.paid_until, trial: t.trial === true }],
     settings: [settingsFromRow(s, ownerName, logoUrl(s.logo_path, s.updated_at))],
     professionals: (check(professionals) as ProfessionalRow[]).map(professionalFromRow),
     services: (check(services) as ServiceRow[]).map(serviceFromRow),

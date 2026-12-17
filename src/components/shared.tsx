@@ -14,8 +14,10 @@ import { openScreen } from '@/lib/nav';
 /** Tela de aba: barra com a marca no topo e conteúdo rolável. */
 export function TabScreen({ children, overlay }: { children: ReactNode; overlay?: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const { settings, syncError, clearSyncError, plan, me } = useDb();
-  const warn = me.isOwner && plan.daysLeft !== undefined && !plan.expired && plan.daysLeft <= PLAN_WARNING_DAYS;
+  const { settings, syncError, clearSyncError, plan, me, session, signOut } = useDb();
+  // No teste grátis o aviso fica sempre, para a dona lembrar de assinar.
+  const warn = me.isOwner && plan.daysLeft !== undefined && !plan.expired && (plan.trial || plan.daysLeft <= PLAN_WARNING_DAYS);
+  const left = plan.daysLeft === 1 ? 'falta 1 dia' : plan.daysLeft === 0 ? 'acaba hoje' : `faltam ${plan.daysLeft} dias`;
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ paddingTop: insets.top, backgroundColor: colors.background, borderBottomWidth: 1, borderBottomColor: colors.line }}>
@@ -37,11 +39,18 @@ export function TabScreen({ children, overlay }: { children: ReactNode; overlay?
           <Icon name="x" size={16} color={colors.clay} />
         </Pressable>
       ) : null}
+      {session?.demoFromAdmin ? (
+        <Pressable onPress={() => signOut().then(() => setTimeout(() => openScreen('/admin'), 80))} accessibilityRole="button" style={{ backgroundColor: colors.sand, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+          <Icon name="eye" size={16} color={colors.brown} />
+          <Text variant="small" style={{ flex: 1, color: colors.ink }}>Demonstração com dados fictícios. Nada aqui é salvo. Toque para voltar ao painel.</Text>
+          <Icon name="x" size={16} color={colors.brown} />
+        </Pressable>
+      ) : null}
       {warn ? (
         <Pressable onPress={() => router.navigate('/configuracoes/plano')} accessibilityRole="button" style={{ backgroundColor: colors.amberSoft, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
           <Icon name="clock" size={16} color={colors.amber} />
           <Text variant="small" style={{ flex: 1, color: colors.ink }}>
-            {plan.daysLeft === 1 ? 'Seu plano vence amanhã.' : plan.daysLeft === 0 ? 'Seu plano vence hoje.' : `Seu plano vence em ${plan.daysLeft} dias.`} Toque para renovar com um código.
+            {plan.trial ? `Teste grátis: ${left}. Toque para ver como assinar e manter seus dados.` : plan.daysLeft === 1 ? 'Seu plano vence amanhã.' : plan.daysLeft === 0 ? 'Seu plano vence hoje.' : `Seu plano vence em ${plan.daysLeft} dias.`} {plan.trial ? '' : 'Toque para renovar com um código.'}
           </Text>
           <Icon name="chevron-right" size={16} color={colors.amber} />
         </Pressable>

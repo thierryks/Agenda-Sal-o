@@ -34,6 +34,21 @@ export interface Tenant {
   seats?: number;
   /** Até quando o plano está pago (código de ativação). Vazio = sem plano ativo. */
   paidUntil?: string | null;
+  /** Salão no teste grátis (ainda sem código pago). */
+  trial?: boolean;
+}
+
+/** Configurações do sistema, editadas no painel do administrador. Preços em centavos. */
+export interface AppConfig {
+  prices: { individual: number; equipeBase: number; equipeExtraPerson: number };
+  trialEnabled: boolean;
+  trialDays: number;
+  trialPlan: PlanId;
+  trialSeats: number;
+  sellerName: string;
+  /** Só números, com DDI e DDD (ex.: 5521999998888). */
+  sellerWhatsapp: string;
+  paymentInfo: string;
 }
 
 /** Código de ativação gerado no painel do administrador. */
@@ -61,6 +76,7 @@ export interface AdminTenant {
   createdAt: string;
   /** false: suspenso pelo administrador. */
   active: boolean;
+  trial: boolean;
 }
 
 /** Registro do histórico do plano de um salão. */

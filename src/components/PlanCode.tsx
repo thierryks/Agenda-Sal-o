@@ -9,7 +9,7 @@ import { colors } from '@/lib/theme';
 
 /** Resumo do plano da loja: tipo, vagas usadas e até quando vale. */
 export function PlanSummary() {
-  const { plan, cloud } = useDb();
+  const { plan, cloud, appConfig } = useDb();
   // mediumDate já termina com ponto ("16 de jan."); tira para não ficar "jan..".
   const until = plan.paidUntil ? mediumDate(dateKeyOf(plan.paidUntil)).replace(/\.$/, '') : null;
   const left = plan.daysLeft ?? 0;
@@ -20,7 +20,7 @@ export function PlanSummary() {
         {planLabel[plan.plan]} · {plan.seats} {plan.seats === 1 ? 'pessoa' : 'pessoas'}
       </Text>
       <Text variant="small">
-        {plan.used} de {plan.seats} {plan.seats === 1 ? 'acesso em uso' : 'acessos em uso'} · valor de referência {money(planPrice(plan.plan, plan.seats))}/mês
+        {plan.used} de {plan.seats} {plan.seats === 1 ? 'acesso em uso' : 'acessos em uso'} · valor de referência {money(planPrice(plan.plan, plan.seats, appConfig.prices))}/mês
       </Text>
       {!cloud ? (
         <Text variant="small">Na demonstração o plano não vence.</Text>
@@ -30,7 +30,7 @@ export function PlanSummary() {
         <Text variant="label" style={{ color: colors.clay }}>{until ? `Venceu em ${until}.` : 'Ainda sem código ativado.'}</Text>
       ) : (
         <Text variant="label" style={{ color: left <= PLAN_WARNING_DAYS ? colors.amber : colors.sage }}>
-          Vale até {until}
+          {plan.trial ? 'Teste grátis até ' : 'Vale até '}{until}
           {left <= PLAN_WARNING_DAYS ? ` (${left === 1 ? 'falta 1 dia' : `faltam ${left} dias`})` : ''}.
         </Text>
       )}
