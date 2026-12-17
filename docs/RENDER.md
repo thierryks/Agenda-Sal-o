@@ -26,7 +26,7 @@ A cada `git push` na branch `main`, o Render publica a versão nova sozinho.
 No painel do Supabase, em **Authentication › URL Configuration**:
 
 1. **Site URL**: troque para o endereço do Render, por exemplo `https://agenda-salao.onrender.com`. É para lá que volta o link de confirmação de e-mail.
-2. **Redirect URLs**: adicione `https://agenda-salao.onrender.com/nova-senha` (o link de "Esqueci minha senha"). Pode manter `http://localhost:8081/nova-senha`, `lmbeauty://nova-senha` e `exp://**` para continuar testando no computador e no Expo Go.
+2. **Redirect URLs**: adicione `https://agenda-salao.onrender.com/**`. Com o `/**` no fim, valem tanto o link de confirmação de conta quanto o de "Esqueci minha senha". Pode manter `http://localhost:8081/**`, `lmbeauty://**` e `exp://**` para continuar testando no computador, no APK e no Expo Go.
 
 Troque `agenda-salao.onrender.com` pelo endereço que o Render mostrar para você.
 

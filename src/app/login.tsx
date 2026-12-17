@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -33,8 +34,15 @@ function AccountLogin() {
   const [code, setCode] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
+  const params = useLocalSearchParams<{ confirmado?: string }>();
+  const [info, setInfo] = useState<string | null>(params.confirmado ? 'E-mail confirmado! Agora entre com o seu e-mail e a sua senha.' : null);
   const [loading, setLoading] = useState(false);
+  // O link de confirmação traz a sessão depois do #; tira do endereço para não ficar à mostra.
+  useEffect(() => {
+    if (params.confirmado && Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hash) {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    }
+  }, [params.confirmado]);
 
   const go = (s: AccountStep) => {
     setStep(s);

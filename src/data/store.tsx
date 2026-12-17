@@ -132,6 +132,12 @@ async function readAuth(): Promise<{ phone: string; password: string }> {
 }
 
 /** Para onde o link do e-mail de nova senha volta: a página web ou o app (lmbeauty://). */
+/** Para onde volta o link de confirmação de conta: a tela de login deste mesmo endereço. */
+function confirmRedirectUrl(): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') return `${window.location.origin}/login?confirmado=1`;
+  return Linking.createURL('login', { queryParams: { confirmado: '1' } });
+}
+
 function recoveryRedirectUrl(): string {
   if (Platform.OS === 'web' && typeof window !== 'undefined') return `${window.location.origin}/nova-senha`;
   return Linking.createURL('nova-senha');
@@ -429,7 +435,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const signUp = useCallback(
     async (name: string, email: string, password: string): Promise<'ok' | 'confirm'> => {
-      const { data } = authCheck(await supabase.auth.signUp({ email: email.trim().toLowerCase(), password, options: { data: { full_name: name.trim() } } }));
+      const { data } = authCheck(await supabase.auth.signUp({ email: email.trim().toLowerCase(), password, options: { data: { full_name: name.trim() }, emailRedirectTo: confirmRedirectUrl() } }));
       if (!data.session || !data.user) return 'confirm';
       await finishCloudLogin(data.user);
       return 'ok';

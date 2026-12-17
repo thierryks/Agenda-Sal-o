@@ -74,7 +74,11 @@ O app já usa o projeto `kernfuritiforopstyuv` (endereço e chave pública em `s
    - `exp://**` (Expo Go, durante os testes).
    Se o endereço não estiver na lista, o link abre o "Site URL" e a troca de senha não aparece.
 2. **Confirmação de e-mail:** por padrão o Supabase manda um link para confirmar a conta antes do primeiro acesso. Para testar mais rápido, dá para desligar em *Authentication > Sign In / Providers > Email > Confirm email*.
-3. **URL do site:** em *Authentication > URL Configuration*, coloque o endereço onde o app web vai ficar publicado (o link de confirmação volta para lá).
+3. **URL do site e link de confirmação de conta:** em *Authentication > URL Configuration*, coloque no **Site URL** o endereço onde o app web está publicado (ex.: o do Render). O app pede para o link de confirmação voltar para `<endereço>/login?confirmado=1`, que mostra "E-mail confirmado". Para isso funcionar, o endereço precisa estar em **Redirect URLs**. O jeito mais simples é adicionar com `/**` no fim, que cobre a confirmação e a nova senha:
+   - `https://seu-app.onrender.com/**`
+   - `http://localhost:8081/**` (testes no computador)
+   - `lmbeauty://**` e `exp://**` (APK e Expo Go)
+   Se o endereço não estiver na lista, o Supabase usa o Site URL. Se o Site URL ainda for `localhost`, o link chega apontando para `localhost`.
 
 ## Planos e códigos de ativação
 
