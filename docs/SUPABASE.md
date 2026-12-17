@@ -11,6 +11,7 @@ O app hoje guarda tudo no próprio aparelho. Esta pasta já deixa pronto o banco
 - `supabase/migrations/20261217030000_codigos_ativacao.sql`: códigos de ativação e o painel do administrador.
 - `supabase/migrations/20261217040000_mensagens_whatsapp.sql`: textos das mensagens de WhatsApp e chave Pix da loja.
 - `supabase/migrations/20261217050000_horarios_fixos.sql`: horários fixos que se repetem toda semana (almoço etc.), com liga e desliga. O banco recusa marcar em cima deles.
+- `supabase/migrations/20261217054500_seguranca.sql`: revisão de segurança. Equipe só entra por convite (sem burlar vagas), nada aponta para dados de outro salão, convite só com e-mail confirmado, plano vencido não grava nada pela API, salão novo só com código e ninguém lista as logos dos outros.
 - `supabase/seed.sql`: os mesmos dados fictícios do app, com datas contadas a partir de hoje.
 - `src/data/supabase/mappers.ts`: converte as tabelas para os tipos do app e de volta.
 
@@ -44,7 +45,7 @@ O esquema foi testado num Postgres 16. A migração e o seed rodam sem erro. Um 
 ## Como subir
 
 1. Crie um projeto em https://supabase.com. A região "South America (São Paulo)" fica mais perto de você.
-2. No painel, abra **SQL Editor** e rode, nesta ordem, os arquivos de `supabase/migrations/` (`20261216220000_init.sql`, depois `20261217000000_equipe_financeiro_bloqueios.sql` `20261217010000_permissoes_api.sql`, `20261217020000_planos_equipe_permissoes.sql`, `20261217030000_codigos_ativacao.sql`, `20261217040000_mensagens_whatsapp.sql` e por fim `20261217050000_horarios_fixos.sql`). Rode cada arquivo uma vez só.
+2. No painel, abra **SQL Editor** e rode, nesta ordem, os arquivos de `supabase/migrations/` (`20261216220000_init.sql`, depois `20261217000000_equipe_financeiro_bloqueios.sql` `20261217010000_permissoes_api.sql`, `20261217020000_planos_equipe_permissoes.sql`, `20261217030000_codigos_ativacao.sql`, `20261217040000_mensagens_whatsapp.sql` `20261217050000_horarios_fixos.sql` e por fim `20261217054500_seguranca.sql`). Rode cada arquivo uma vez só.
 3. Para ter os dados de exemplo, rode também `supabase/seed.sql`. Se preferir, comece vazio.
 4. Em **Authentication**, crie seu usuário (e-mail e senha, ou telefone).
 5. Ligue seu usuário à loja de exemplo no SQL Editor, trocando o e-mail:
