@@ -42,3 +42,7 @@ Troque `agenda-salao.onrender.com` pelo endereço que o Render mostrar para voc�
 - **Página em branco ou erro 404 ao recarregar em /agenda**: falta a regra de rewrite `/*` → `/index.html`.
 - **Build falhou em `npm ci`**: o `package-lock.json` precisa estar no GitHub junto com o `package.json`.
 - **O primeiro acesso demora**: no plano gratuito, só serviços web "dormem". Site estático abre rápido sempre.
+
+## Link de agendamento no app do celular
+
+Na versão web o link de agendamento usa o próprio endereço do site. No Expo Go e no APK, coloque o endereço do site do Render em `EXPO_PUBLIC_SITE_URL` (por exemplo `https://agenda-salao.onrender.com`) no `.env` antes de gerar o app, para o botão montar o link certo.

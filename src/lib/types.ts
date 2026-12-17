@@ -283,6 +283,18 @@ export interface StoreSettings {
   confirmDestructive: boolean;
   /** A dona já passou pelo passo a passo do primeiro acesso. */
   onboardingDone: boolean;
+  /** Agendamento pela cliente com link. Indefinido antes da migração do link. */
+  bookingEnabled?: boolean;
+  /** Final do link (ex.: studio-bella). Só muda por set_booking_slug. */
+  bookingSlug?: string;
+  /** Até quantos dias à frente a cliente pode marcar. */
+  bookingMaxDays?: number;
+  /** Antecedência mínima, em horas. */
+  bookingMinHours?: number;
+  /** true: entra confirmado; false: entra aguardando confirmação. */
+  bookingAutoConfirm?: boolean;
+  /** Serviços que aparecem no link (vazio = todos os ativos). */
+  bookingServiceIds?: string[];
   /** Textos das mensagens de WhatsApp (vazio = texto padrão, ver lib/messages.ts). */
   messageTemplates?: Partial<Record<'booked' | 'confirm' | 'reminder' | 'signal' | 'payment', string>>;
   /** Chave Pix que vai na mensagem de pedir sinal. */
@@ -306,4 +318,26 @@ export interface DbState {
   /** Só na conta on-line. */
   members?: Member[];
   invites?: Invite[];
+}
+
+/** O que a página pública do link mostra (sem dados de outras clientes). */
+export interface PublicBookingPage {
+  storeName: string;
+  tagline: string;
+  logoUrl?: string;
+  workingWeekdays: number[];
+  maxDays: number;
+  autoConfirm: boolean;
+  services: { id: string; name: string; durationMinutes: number; priceInCents: number; description?: string }[];
+  professionals: { id: string; name: string }[];
+}
+
+export interface PublicBookingResult {
+  id: string;
+  startAt: string;
+  serviceName: string;
+  professionalName: string;
+  priceInCents: number;
+  status: AppointmentStatus;
+  storeName: string;
 }

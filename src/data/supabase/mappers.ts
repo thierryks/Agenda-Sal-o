@@ -126,6 +126,12 @@ export interface TenantSettingsRow {
   message_templates: Record<string, string> | null;
   pix_key: string | null;
   updated_at: string;
+  booking_enabled?: boolean;
+  booking_slug?: string | null;
+  booking_max_days?: number;
+  booking_min_hours?: number;
+  booking_auto_confirm?: boolean;
+  booking_service_ids?: string[] | null;
 }
 
 export interface MemberRow {
@@ -370,10 +376,27 @@ export const settingsFromRow = (r: TenantSettingsRow, ownerName: string, logoUrl
   messageTemplates: r.message_templates ?? {},
   pixKey: r.pix_key ?? '',
   updatedAt: r.updated_at,
+  bookingEnabled: r.booking_enabled,
+  bookingSlug: r.booking_slug ?? undefined,
+  bookingMaxDays: r.booking_max_days,
+  bookingMinHours: r.booking_min_hours,
+  bookingAutoConfirm: r.booking_auto_confirm,
+  bookingServiceIds: r.booking_service_ids ?? [],
 });
 
 /** Logo e nome da dona são gravados à parte (Storage e profiles). */
-export const settingsToRow = (s: StoreSettings): Omit<TenantSettingsRow, 'logo_path' | 'updated_at'> => ({
+// O endereço do link (booking_slug) fica de fora: só muda pela função set_booking_slug.
+// Os campos do link só vão quando existem (antes da migração as colunas não existem).
+export const settingsToRow = (s: StoreSettings): Omit<TenantSettingsRow, 'logo_path' | 'updated_at' | 'booking_slug'> => ({
+  ...(s.bookingEnabled === undefined
+    ? {}
+    : {
+        booking_enabled: s.bookingEnabled,
+        booking_max_days: s.bookingMaxDays ?? 30,
+        booking_min_hours: s.bookingMinHours ?? 2,
+        booking_auto_confirm: s.bookingAutoConfirm ?? false,
+        booking_service_ids: s.bookingServiceIds?.length ? s.bookingServiceIds : null,
+      }),
   tenant_id: s.tenantId,
   store_name: s.storeName,
   tagline: s.tagline,

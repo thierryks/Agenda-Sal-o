@@ -1,6 +1,6 @@
 // Leitura e gravação no Supabase. A camada de dados (store.tsx) chama estas funções
 // quando a pessoa entra com uma conta de verdade (e-mail e senha).
-import type { ActivationCode, AdminTenant, AppConfig, Appointment, PlanEvent, Client, DbState, Expense, Invite, Member, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
+import type { ActivationCode, AdminTenant, AppConfig, Appointment, AppointmentStatus, PlanEvent, PublicBookingPage, PublicBookingResult, Client, DbState, Expense, Invite, Member, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
 import { supabase } from './client';
 import {
   recurringFromRow,
@@ -334,4 +334,57 @@ export async function saveSettings(s: StoreSettings, userId: string, changed: { 
   check(await supabase.from('tenant_settings').update({ ...settingsToRow(s), ...(logoPath !== undefined ? { logo_path: logoPath } : {}) }).eq('tenant_id', s.tenantId));
   if (changed.ownerName) check(await supabase.from('profiles').upsert({ id: userId, full_name: s.ownerName }));
   return newLogoUrl;
+}
+
+// Agendamento pela cliente com link ------------------------------------------------
+
+/** Grava o final do link (se já existir em outro salão, a função põe -2, -3...). Devolve o que ficou. */
+export async function setBookingSlug(tenantId: string, wanted: string): Promise<string> {
+  return check(await supabase.rpc('set_booking_slug', { t: tenantId, wanted })) as string;
+}
+
+/** Página do link. null = link desligado, inexistente ou salão com plano parado. */
+export async function publicBookingPage(slug: string): Promise<PublicBookingPage | null> {
+  const r = check(await supabase.rpc('public_booking_page', { slug })) as null | {
+    store_name: string; tagline: string; logo_path: string | null; updated_at: string; working_weekdays: number[]; max_days: number; auto_confirm: boolean;
+    services: { id: string; name: string; duration_minutes: number; price_cents: number; description: string | null }[];
+    professionals: { id: string; name: string }[];
+  };
+  if (!r) return null;
+  return {
+    storeName: r.store_name,
+    tagline: r.tagline,
+    logoUrl: logoUrl(r.logo_path, r.updated_at),
+    workingWeekdays: r.working_weekdays,
+    maxDays: r.max_days,
+    autoConfirm: r.auto_confirm,
+    services: r.services.map((v) => ({ id: v.id, name: v.name, durationMinutes: v.duration_minutes, priceInCents: v.price_cents, description: v.description ?? undefined })),
+    professionals: r.professionals,
+  };
+}
+
+export async function publicBookingSlots(slug: string, serviceId: string, professionalId: string | null, day: string): Promise<{ startAt: string; professionalId: string }[]> {
+  const rows = check(await supabase.rpc('public_booking_slots', { slug, service: serviceId, professional: professionalId, day })) as { start_at: string; professional_id: string }[];
+  return rows.map((r) => ({ startAt: new Date(r.start_at).toISOString(), professionalId: r.professional_id }));
+}
+
+export async function publicBook(input: { slug: string; serviceId: string; professionalId: string | null; startAt: string; fullName: string; phone: string; notes: string }): Promise<PublicBookingResult> {
+  const r = check(
+    await supabase.rpc('public_book', {
+      slug: input.slug,
+      service: input.serviceId,
+      professional: input.professionalId,
+      start_at: input.startAt,
+      full_name: input.fullName,
+      phone: input.phone,
+      notes: input.notes,
+    }),
+  ) as { id: string; start_at: string; service_name: string; professional_name: string; price_cents: number; status: AppointmentStatus; store_name: string };
+  return { id: r.id, startAt: r.start_at, serviceName: r.service_name, professionalName: r.professional_name, priceInCents: r.price_cents, status: r.status, storeName: r.store_name };
+}
+
+/** Horários marcados pelo link depois de `sinceIso` (para avisar a dona e atualizar a agenda). */
+export async function websiteBookingsSince(tenantId: string, sinceIso: string): Promise<number> {
+  const r = await supabase.from('appointments').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('source', 'website').gt('created_at', sinceIso);
+  return r.error ? 0 : (r.count ?? 0);
 }

@@ -29,6 +29,7 @@ App de agenda e gestão para salões de beleza (cílios, unhas, cabelo, estétic
 - **Recuperar senha**: na conta on-line, por link no e-mail (abre a tela "Criar nova senha").
 - **Planos e equipe**: o salão é ativado com um **código de ativação** (plano Individual ou Equipe, número de pessoas e validade). A dona convida a equipe por e-mail e escolhe o que cada pessoa vê na agenda e no financeiro. Aviso 7 dias antes de vencer e bloqueio quando vence.
 - **Mensagens de WhatsApp**: no horário, botões que abrem o WhatsApp da cliente com o texto pronto (horário marcado, pedir confirmação, lembrete, pedir sinal com a chave Pix, pagamento recebido). Em *Mais › Lembretes no WhatsApp*, a lista de amanhã ou de hoje para mandar em sequência. Os textos são editáveis em *Configurações › Mensagens de WhatsApp*. Sem API paga: você confere e toca em enviar.
+- **Agendamento pelo link**: a dona liga em Configurações › Agendamento pelo link e manda o link no WhatsApp. A cliente escolhe serviço, profissional, dia e horário livre, sem login, e o horário entra na agenda (aguardando confirmação ou já confirmado). O app avisa a dona quando chega um horário novo.
 - **Painel do administrador**: para o dono do sistema gerar códigos, mandar pelo WhatsApp e gerenciar cada salão: renovar, mudar plano e vagas, suspender e reativar, com histórico. Na aba Configurações: preços, contato, teste grátis e uma demonstração. Veja [docs/SUPABASE.md](docs/SUPABASE.md#planos-e-códigos-de-ativação).
 - Os dados ficam **no servidor (Supabase)**, com uma cópia no aparelho para abrir rápido.
 

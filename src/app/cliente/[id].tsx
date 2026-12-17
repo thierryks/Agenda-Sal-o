@@ -6,6 +6,7 @@ import { ClientBadges } from '@/components/ClientBadges';
 import { AppointmentList } from '@/components/shared';
 import { Button, Card, ChipGroup, ConfirmDialog, Divider, EmptyState, Icon, InfoRow, Screen, Text } from '@/components/ui';
 import { useDb, useNow } from '@/data/store';
+import { sendBookingLink } from '@/lib/bookingLink';
 import { dayMonth, formatPhone, shortDate, whatsappUrl } from '@/lib/format';
 import { clientOverviews, clientSourceLabel, occupiesSchedule, studioSettings } from '@/lib/rules';
 import { alpha, colors, fs } from '@/lib/theme';
@@ -15,7 +16,7 @@ type Tab = 'geral' | 'agendamentos' | 'historico' | 'observacoes';
 
 export default function ClientProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { scoped, setClientActive } = useDb();
+  const { scoped, setClientActive, settings, bookingUrl } = useDb();
   const now = useNow();
   const [tab, setTab] = useState<Tab>('geral');
   const [confirm, setConfirm] = useState(false);
@@ -69,6 +70,9 @@ export default function ClientProfile() {
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {client.active ? <Button label="Novo agendamento" icon="calendar" onPress={() => openScreen({ pathname: '/agendamento/novo', params: { cliente: client.id } })} /> : null}
+        {client.active && settings.bookingEnabled && bookingUrl ? (
+          <Button label="Enviar link de agendamento" icon="link" variant="secondary" onPress={() => sendBookingLink(bookingUrl, settings.storeName, { name: client.fullName, phone: client.phone })} />
+        ) : null}
         <Button label="Editar" icon="edit-2" variant="secondary" onPress={() => openScreen({ pathname: '/cliente/editar/[id]', params: { id: client.id } })} />
         <Button label={client.active ? 'Desativar' : 'Reativar'} icon={client.active ? 'user-x' : 'user-check'} variant="ghost" onPress={() => setConfirm(true)} />
       </View>

@@ -125,12 +125,15 @@ function RootStack() {
           <Stack.Screen name="relatorios" dangerouslySingular options={{ title: 'Relatórios' }} />
           <Stack.Screen name="lembretes" dangerouslySingular options={{ title: 'Lembretes no WhatsApp' }} />
           <Stack.Screen name="configuracoes/mensagens" dangerouslySingular options={{ title: 'Mensagens de WhatsApp' }} />
+          <Stack.Screen name="configuracoes/agendamento-online" dangerouslySingular options={{ title: 'Agendamento pelo link' }} />
         </Stack.Protected>
         {/* Por último: o painel nunca deve ser a tela para onde o app redireciona. */}
         <Stack.Protected guard={!!session?.isAdmin}>
           <Stack.Screen name="admin" dangerouslySingular options={{ title: 'Painel do administrador' }} />
           <Stack.Screen name="salao/[id]" dangerouslySingular={(_n, params) => String(params.id ?? '')} options={{ title: 'Salão' }} />
         </Stack.Protected>
+        {/* Página pública do link de agendamento: abre com ou sem login. Fica no fim para nunca ser destino de redirecionamento. */}
+        <Stack.Screen name="agendar/[slug]" options={{ headerShown: false, title: 'Agendar horário' }} />
       </Stack>
     </>
   );

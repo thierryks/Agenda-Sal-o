@@ -14,7 +14,7 @@ import { openScreen } from '@/lib/nav';
 /** Tela de aba: barra com a marca no topo e conteúdo rolável. */
 export function TabScreen({ children, overlay }: { children: ReactNode; overlay?: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const { settings, syncError, clearSyncError, plan, me, session, signOut } = useDb();
+  const { settings, syncError, clearSyncError, plan, me, session, signOut, onlineBookingsNotice, clearOnlineBookingsNotice } = useDb();
   // No teste grátis o aviso fica sempre, para a dona lembrar de assinar.
   const warn = me.isOwner && plan.daysLeft !== undefined && !plan.expired && (plan.trial || plan.daysLeft <= PLAN_WARNING_DAYS);
   const left = plan.daysLeft === 1 ? 'falta 1 dia' : plan.daysLeft === 0 ? 'acaba hoje' : `faltam ${plan.daysLeft} dias`;
@@ -37,6 +37,22 @@ export function TabScreen({ children, overlay }: { children: ReactNode; overlay?
           <Icon name="cloud-off" size={16} color={colors.clay} />
           <Text variant="small" style={{ flex: 1, color: colors.ink }}>{syncError}</Text>
           <Icon name="x" size={16} color={colors.clay} />
+        </Pressable>
+      ) : null}
+      {onlineBookingsNotice > 0 ? (
+        <Pressable
+          onPress={() => {
+            clearOnlineBookingsNotice();
+            router.navigate('/agenda');
+          }}
+          accessibilityRole="button"
+          style={{ backgroundColor: colors.sageSoft, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', gap: 10, alignItems: 'center' }}
+        >
+          <Icon name="calendar" size={16} color={colors.sage} />
+          <Text variant="small" style={{ flex: 1, color: colors.ink }}>
+            {onlineBookingsNotice === 1 ? 'Uma cliente marcou um horário pelo link.' : `${onlineBookingsNotice} horários novos marcados pelo link.`} Toque para ver na agenda.
+          </Text>
+          <Icon name="chevron-right" size={16} color={colors.sage} />
         </Pressable>
       ) : null}
       {session?.demoFromAdmin ? (

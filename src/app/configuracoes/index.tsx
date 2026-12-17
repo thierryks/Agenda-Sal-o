@@ -14,7 +14,7 @@ export default function SettingsHome() {
   const activePros = scoped.professionals.filter((p) => p.active).length;
   const now = useNow();
   const blocks = scoped.blocks.filter((b) => new Date(b.endAt).getTime() >= now).length;
-  const all: { href: '/configuracoes/perfil' | '/configuracoes/equipe' | '/configuracoes/aparencia' | '/configuracoes/agenda' | '/configuracoes/seguranca' | '/configuracoes/mensagens' | '/configuracoes/acessos' | '/configuracoes/plano' | '/bloqueios'; icon: IconName; title: string; detail: string }[] = [
+  const all: { href: '/configuracoes/perfil' | '/configuracoes/equipe' | '/configuracoes/aparencia' | '/configuracoes/agenda' | '/configuracoes/seguranca' | '/configuracoes/mensagens' | '/configuracoes/agendamento-online' | '/configuracoes/acessos' | '/configuracoes/plano' | '/bloqueios'; icon: IconName; title: string; detail: string }[] = [
     { href: '/configuracoes/perfil', icon: 'user', title: 'Perfil e loja', detail: `${settings.ownerName} · ${settings.storeName}${settings.logoUri ? ' · com logo' : ''}` },
     { href: '/configuracoes/equipe', icon: 'users', title: 'Equipe', detail: settings.teamMode === 'solo' ? 'Só eu atendo' : `${activePros} ${activePros === 1 ? 'profissional ativa' : 'profissionais ativas'}` },
     { href: '/configuracoes/aparencia', icon: 'droplet', title: 'Aparência', detail: `Modo ${THEME_LABEL[settings.themeMode].toLowerCase()} · texto ${settings.textScale === 1 ? 'normal' : settings.textScale < 1 ? 'menor' : 'maior'}` },
@@ -24,6 +24,7 @@ export default function SettingsHome() {
       title: 'Agenda',
       detail: `${settings.openingTime} às ${settings.closingTime} · ${settings.workingWeekdays.map((d) => WEEKDAYS[d]).join(', ')}`,
     },
+    { href: '/configuracoes/agendamento-online', icon: 'link', title: 'Agendamento pelo link', detail: settings.bookingEnabled ? 'Ligado · clientes marcam sozinhas' : 'Clientes marcam sozinhas pelo WhatsApp' },
     { href: '/configuracoes/mensagens', icon: 'message-circle', title: 'Mensagens de WhatsApp', detail: settings.pixKey ? 'Textos e chave Pix' : 'Textos de lembrete, confirmação e pagamento' },
     { href: '/bloqueios', icon: 'slash', title: 'Bloqueios de horário', detail: blocks ? `${blocks} ${blocks === 1 ? 'bloqueio marcado' : 'bloqueios marcados'}` : 'Folgas, almoço, cursos' },
     { href: '/configuracoes/acessos', icon: 'shield', title: 'Acessos e permissões', detail: `${plan.used} de ${plan.seats} ${plan.seats === 1 ? 'acesso' : 'acessos'} · quem vê agenda e financeiro` },

@@ -2,7 +2,7 @@
 // A interface (useDb) foi pensada para trocar depois por um backend sem mexer nas telas.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { dateKeyOf, newId } from '@/lib/format';
@@ -298,6 +298,24 @@ interface DbContextValue {
   settings: StoreSettings;
   updateSettings(patch: SettingsInput): void;
   resetDemo(): void;
+  /** Endereço do link de agendamento da loja (vazio se ainda não tem). */
+  bookingUrl: string;
+  /** Grava o final do link (studio-bella). Devolve o que ficou, se já existia em outro salão. */
+  claimBookingSlug(wanted: string): Promise<string>;
+  /** Horários novos marcados pelas clientes no link desde o último aviso. */
+  onlineBookingsNotice: number;
+  clearOnlineBookingsNotice(): void;
+}
+
+/** Endereço do site (para montar o link). Na web, o próprio endereço aberto. */
+export function siteOrigin(): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') return window.location.origin;
+  return (process.env.EXPO_PUBLIC_SITE_URL ?? '').replace(/\/+$/, '');
+}
+
+export function bookingUrlFor(slug?: string): string {
+  const origin = siteOrigin();
+  return slug && origin ? `${origin}/agendar/${slug}` : '';
 }
 
 const DbContext = createContext<DbContextValue | null>(null);
@@ -1025,6 +1043,58 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [tenantId, push],
   );
 
+  const claimBookingSlug = useCallback(
+    async (wanted: string) => {
+      if (!cloudRef.current) throw new ValidationError('Na demonstração não dá para criar o link.');
+      const slug = await remote.setBookingSlug(tenantId, wanted);
+      const d = dbRef.current;
+      const next = { ...d, settings: d.settings.map((st) => (st.tenantId === tenantId ? { ...st, bookingSlug: slug } : st)) };
+      dbRef.current = next;
+      setDb(next);
+      return slug;
+    },
+    [tenantId],
+  );
+
+  // Horários marcados pelas clientes no link: confere de tempos em tempos e ao voltar para o app.
+  const [onlineBookingsNotice, setOnlineBookingsNotice] = useState(0);
+  const clearOnlineBookingsNotice = useCallback(() => setOnlineBookingsNotice(0), []);
+  const lastCheckRef = useRef(new Date().toISOString());
+  useEffect(() => {
+    if (!cloud) return;
+    lastCheckRef.current = new Date().toISOString();
+    let busy = false;
+    const check = async () => {
+      const c = cloudRef.current;
+      if (!c || busy) return;
+      busy = true;
+      const since = lastCheckRef.current;
+      const now = new Date().toISOString();
+      try {
+        const n = await remote.websiteBookingsSince(c.tenantId, since);
+        lastCheckRef.current = now;
+        if (n > 0) {
+          // Depois das gravações pendentes, para não desfazer o que a pessoa acabou de fazer.
+          await queueRef.current.catch(() => {});
+          await refresh();
+          setOnlineBookingsNotice((x) => x + n);
+        }
+      } catch {
+        // Sem internet: tenta de novo na próxima volta.
+      } finally {
+        busy = false;
+      }
+    };
+    const timer = setInterval(check, 45_000);
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') check();
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [cloud, tenantId, refresh]);
+
   const resetDemo = useCallback(() => {
     // Mantém as configurações da loja; volta só os dados de exemplo.
     const fresh = { ...createSeed(), settings: dbRef.current.settings };
@@ -1088,7 +1158,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
     settings,
     updateSettings,
     resetDemo,
-  }), [ready, session, trialAvailable, startTrial, appConfig, openDemo, signIn, signOut, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveRecurringBlock, removeRecurringBlock, saveExpense, removeExpense, changePassword, resetPassword, findClientByPhone, createClient, updateClient, setClientActive, saveService, saveProfessional, bookableProfessionals, visibleProfessionals, financeAppointments, me, plan, members, invites, redeemCode, admin, inviteMember, cancelInvite, setMemberAccess, removeMember, settings, updateSettings, resetDemo]);
+    bookingUrl: bookingUrlFor(settings.bookingSlug),
+    claimBookingSlug,
+    onlineBookingsNotice,
+    clearOnlineBookingsNotice,
+  }), [claimBookingSlug, onlineBookingsNotice, clearOnlineBookingsNotice, ready, session, trialAvailable, startTrial, appConfig, openDemo, signIn, signOut, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveRecurringBlock, removeRecurringBlock, saveExpense, removeExpense, changePassword, resetPassword, findClientByPhone, createClient, updateClient, setClientActive, saveService, saveProfessional, bookableProfessionals, visibleProfessionals, financeAppointments, me, plan, members, invites, redeemCode, admin, inviteMember, cancelInvite, setMemberAccess, removeMember, settings, updateSettings, resetDemo]);
 
   return <DbContext.Provider value={value}>{children}</DbContext.Provider>;
 }

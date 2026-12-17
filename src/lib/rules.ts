@@ -68,7 +68,7 @@ export const initialStatuses: AppointmentStatus[] = ['pending_confirmation', 'co
 
 export const bookingSourceLabel: Record<BookingSource, string> = {
   admin: 'Studio',
-  website: 'Site',
+  website: 'Link de agendamento',
   whatsapp: 'WhatsApp',
   instagram: 'Instagram',
   phone: 'Telefone',
