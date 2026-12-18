@@ -18,7 +18,7 @@ function RootStack() {
   // As cores ficam num objeto do módulo (mutável). Sem isto, o React Compiler guardaria
   // as opções do cabeçalho com as cores antigas ao trocar o tema.
   'use no memo';
-  const { ready, session, settings, cloud, me, plan } = useDb();
+  const { ready, session, settings, cloud, me, plan, legal } = useDb();
   const scheme = useColorScheme();
   const dark = settings.themeMode === 'dark' || (settings.themeMode === 'system' && scheme === 'dark');
   // Ao mudar aparência ou regras da agenda, aplica e redesenha o app inteiro (a chave muda).
@@ -66,8 +66,10 @@ function RootStack() {
       </View>
     );
   }
-  const needsStore = !!session?.needsStore;
-  const loggedIn = !!session && !needsStore;
+  // Conta on-line que ainda não aceitou a versão atual dos Termos e da Política: só a tela de aceite.
+  const needsTerms = !!session && legal.needsAcceptance;
+  const needsStore = !!session?.needsStore && !needsTerms;
+  const loggedIn = !!session && !session.needsStore && !needsTerms;
   // Primeiro acesso da dona na conta on-line: passo a passo antes da agenda.
   // Plano vencido ou nunca ativado: só a tela de código (os dados continuam guardados).
   const expired = loggedIn && cloud && plan.expired;
@@ -90,6 +92,9 @@ function RootStack() {
           <Stack.Screen name="login" options={{ headerShown: false, title: 'Entrar' }} />
           {/* O link do e-mail abre sem sessão no app; a sessão só entra depois de gravar a senha. */}
           <Stack.Screen name="nova-senha" options={{ headerShown: false, title: 'Nova senha' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={needsTerms}>
+          <Stack.Screen name="aceitar-termos" options={{ headerShown: false, title: 'Termos e privacidade' }} />
         </Stack.Protected>
         <Stack.Protected guard={needsStore}>
           <Stack.Screen name="criar-loja" options={{ headerShown: false, title: 'Criar loja' }} />
@@ -126,14 +131,17 @@ function RootStack() {
           <Stack.Screen name="lembretes" dangerouslySingular options={{ title: 'Lembretes no WhatsApp' }} />
           <Stack.Screen name="configuracoes/mensagens" dangerouslySingular options={{ title: 'Mensagens de WhatsApp' }} />
           <Stack.Screen name="configuracoes/agendamento-online" dangerouslySingular options={{ title: 'Agendamento pelo link' }} />
+          <Stack.Screen name="configuracoes/privacidade" dangerouslySingular options={{ title: 'Privacidade e termos' }} />
         </Stack.Protected>
         {/* Por último: o painel nunca deve ser a tela para onde o app redireciona. */}
-        <Stack.Protected guard={!!session?.isAdmin}>
+        <Stack.Protected guard={!!session?.isAdmin && !needsTerms}>
           <Stack.Screen name="admin" dangerouslySingular options={{ title: 'Painel do administrador' }} />
           <Stack.Screen name="salao/[id]" dangerouslySingular={(_n, params) => String(params.id ?? '')} options={{ title: 'Salão' }} />
         </Stack.Protected>
         {/* Página pública do link de agendamento: abre com ou sem login. Fica no fim para nunca ser destino de redirecionamento. */}
         <Stack.Screen name="agendar/[slug]" options={{ headerShown: false, title: 'Agendar horário' }} />
+        {/* Termos e Política: abrem com ou sem login (cadastro, tela de aceite, link de agendamento). */}
+        <Stack.Screen name="legal/[doc]" options={{ title: 'Termos e privacidade' }} />
       </Stack>
     </>
   );

@@ -14,7 +14,12 @@ const TRIAL_DAYS = [3, 7, 14, 30];
 
 /** Aba Configurações do painel: preços, contato de quem vende e o teste grátis. */
 export function AdminConfig() {
-  const { appConfig, admin, openDemo } = useDb();
+  const { appConfig, admin, openDemo, legal } = useDb();
+  const [legalForm, setLegalForm] = useState({ legalName: legal.info.legalName, legalDocument: legal.info.legalDocument, privacyEmail: legal.info.privacyEmail });
+  const setLegal = (patch: Partial<typeof legalForm>) => {
+    setSaved(false);
+    setLegalForm((x) => ({ ...x, ...patch }));
+  };
   const [c, setC] = useState<AppConfig>(appConfig);
   const [phone, setPhone] = useState(appConfig.sellerWhatsapp ? formatPhone(appConfig.sellerWhatsapp) : '');
   const [saving, setSaving] = useState(false);
@@ -34,8 +39,14 @@ export function AdminConfig() {
       setError('Confira o WhatsApp: DDD e número, por exemplo (21) 99999-8888.');
       return;
     }
+    const privacyEmail = legalForm.privacyEmail.trim();
+    if (privacyEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(privacyEmail)) {
+      setError('Confira o e-mail para pedidos de privacidade.');
+      return;
+    }
     setSaving(true);
     try {
+      await legal.saveInfo(legalForm);
       await admin.saveConfig({ ...c, sellerWhatsapp: whatsapp, sellerName: c.sellerName.trim(), paymentInfo: c.paymentInfo.trim() });
       setSaved(true);
     } catch (err) {
@@ -103,6 +114,20 @@ export function AdminConfig() {
         </Field>
         <Field label="Como pagar" optional hint="Ex.: chave Pix, valores e o que mandar depois de pagar.">
           <Input value={c.paymentInfo} onChangeText={(v) => set({ paymentInfo: v })} multiline maxLength={600} style={{ minHeight: 96 }} placeholder="Pix: seuemail@exemplo.com. Mande o comprovante no WhatsApp que eu envio o código." />
+        </Field>
+      </Card>
+
+      <Card style={{ gap: 12 }}>
+        <CardHeader title="Privacidade (LGPD)" />
+        <Text variant="small">Aparecem nos Termos de Uso e na Política de Privacidade como responsável pelos dados e canal do encarregado. O WhatsApp acima também aparece como contato.</Text>
+        <Field label="Nome ou razão social" optional>
+          <Input value={legalForm.legalName} onChangeText={(v) => setLegal({ legalName: v })} placeholder="Ex.: Thierry Silva ou Empresa LTDA" maxLength={120} />
+        </Field>
+        <Field label="CPF ou CNPJ" optional>
+          <Input value={legalForm.legalDocument} onChangeText={(v) => setLegal({ legalDocument: v })} placeholder="00.000.000/0001-00" maxLength={20} keyboardType="numbers-and-punctuation" />
+        </Field>
+        <Field label="E-mail para pedidos de privacidade" optional hint="Quem quiser acessar, corrigir ou excluir dados escreve para cá.">
+          <Input value={legalForm.privacyEmail} onChangeText={(v) => setLegal({ privacyEmail: v })} placeholder="privacidade@seudominio.com" keyboardType="email-address" autoCapitalize="none" maxLength={120} />
         </Field>
       </Card>
 
