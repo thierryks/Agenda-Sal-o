@@ -6,6 +6,7 @@ import { AppState, Platform } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { dateKeyOf, newId } from '@/lib/format';
+import { EMPTY_LEGAL_INFO, PRIVACY_VERSION, TERMS_VERSION, type LegalInfo } from '@/lib/legal';
 import { PLAN_PRICES } from '@/lib/plans';
 import { endAtFor, expandRecurring, findBlockConflicts, findConflicts, nextStatuses, sortByStart, timeToMinutes } from '@/lib/rules';
 import type { ActivationCode, AdminTenant, AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, DbState, Expense, FinanceAccess, Invite, AppConfig, Member, PaymentMethod, PlanEvent, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
@@ -149,6 +150,12 @@ function migrate(raw: any): DbState | null {
 
 /** Para onde o link do e-mail de nova senha volta: a página web ou o app (lmbeauty://). */
 /** Para onde volta o link de confirmação de conta: a tela de login deste mesmo endereço. */
+/** Navegador ou aparelho usado no aceite (prova do consentimento). */
+function userAgent(): string {
+  if (Platform.OS === 'web' && typeof navigator !== 'undefined') return String(navigator.userAgent ?? '').slice(0, 400);
+  return `${Platform.OS} ${String(Platform.Version ?? '')}`.trim();
+}
+
 function confirmRedirectUrl(): string {
   if (Platform.OS === 'web' && typeof window !== 'undefined') return `${window.location.origin}/login?confirmado=1`;
   return Linking.createURL('login', { queryParams: { confirmado: '1' } });
@@ -213,7 +220,7 @@ interface DbContextValue {
   cloud: boolean;
   signInEmail(email: string, password: string): Promise<void>;
   /** Devolve 'confirm' quando o Supabase pede para confirmar o e-mail antes de entrar. */
-  signUp(name: string, email: string, password: string): Promise<'ok' | 'confirm'>;
+  signUp(name: string, email: string, password: string, acceptedTerms: boolean): Promise<'ok' | 'confirm'>;
   /** Cria a loja com o código de ativação recebido depois do pagamento. */
   createMyStore(storeName: string, ownerName: string, code: string): Promise<void>;
   /** Esta conta pode abrir o salão em teste grátis (sem código). */
@@ -294,6 +301,17 @@ interface DbContextValue {
   settings: StoreSettings;
   updateSettings(patch: SettingsInput): void;
   resetDemo(): void;
+  /** Termos de Uso e Política de Privacidade (LGPD). */
+  legal: {
+    /** Último aceite. null = nunca aceitou; undefined = ainda não se sabe (ou fora da conta on-line). */
+    accepted: remote.LegalAcceptance | null | undefined;
+    /** A conta on-line ainda não aceitou a versão atual: o app mostra a tela de aceite. */
+    needsAcceptance: boolean;
+    accept(): Promise<void>;
+    /** Quem responde pela privacidade (painel do administrador). */
+    info: LegalInfo;
+    saveInfo(info: Pick<LegalInfo, 'legalName' | 'legalDocument' | 'privacyEmail'>): Promise<void>;
+  };
   /** Endereço do link de agendamento da loja (vazio se ainda não tem). */
   bookingUrl: string;
   /** Grava o final do link (studio-bella). Devolve o que ficou, se já existia em outro salão. */
@@ -332,6 +350,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [appConfig, setAppConfig] = useState<AppConfig>(DEFAULT_APP_CONFIG);
   const [trialAvailable, setTrialAvailable] = useState(false);
+  const [legalAccepted, setLegalAccepted] = useState<remote.LegalAcceptance | null | undefined>(undefined);
+  const [legalInfo, setLegalInfo] = useState<LegalInfo>(EMPTY_LEGAL_INFO);
+  const loadLegal = useCallback(async () => {
+    const [acc, info] = await Promise.all([remote.myLegalAcceptance().catch(() => undefined), remote.publicLegalInfo().catch(() => null)]);
+    setLegalAccepted(acc);
+    if (info) setLegalInfo(info);
+  }, []);
   const loadConfig = useCallback(() => {
     remote
       .loadAppConfig()
@@ -361,6 +386,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
             if (!saved.needsStore) cloudRef.current = { userId: saved.userId ?? data.session.user.id, tenantId: saved.tenantId };
             setSession(saved);
             loadConfig();
+            loadLegal();
             if (saved.needsStore) remote.trialAvailable().then(setTrialAvailable).catch(() => {});
             if (!saved.needsStore) {
               remote
@@ -386,7 +412,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setReady(true);
       }
     })();
-  }, [loadConfig]);
+  }, [loadConfig, loadLegal]);
 
   // Grava no aparelho com um pequeno atraso, para não travar a tela a cada toque.
   // A demonstração e a conta on-line ficam em lugares separados.
@@ -466,6 +492,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setDb(empty);
     await AsyncStorage.multiRemove([SESSION_KEY, CLOUD_KEY, DB_KEY, LEGACY_AUTH_KEY]).catch(() => {});
     setSyncError(null);
+    setLegalAccepted(undefined);
     setSession(null);
   }, []);
 
@@ -496,7 +523,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const finishCloudLogin = useCallback(async (user: { id: string; email?: string; user_metadata?: { full_name?: string } }) => {
     const userName = user.user_metadata?.full_name || user.email || 'Minha conta';
-    const [tid, isAdmin] = await Promise.all([remote.myTenantId(user.id), remote.isAdmin()]);
+    const [tid, isAdmin] = await Promise.all([remote.myTenantId(user.id), remote.isAdmin(), loadLegal()]);
     loadConfig();
     if (!tid) {
       setTrialAvailable(await remote.trialAvailable());
@@ -514,7 +541,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setSyncError(null);
     setPlanNow(Date.now());
     setSession(s);
-  }, [loadConfig]);
+  }, [loadConfig, loadLegal]);
   useLayoutEffect(() => {
     finishCloudLoginRef.current = finishCloudLogin;
     lostAccessRef.current = async () => {
@@ -561,8 +588,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
   );
 
   const signUp = useCallback(
-    async (name: string, email: string, password: string): Promise<'ok' | 'confirm'> => {
-      const { data } = authCheck(await supabase.auth.signUp({ email: email.trim().toLowerCase(), password, options: { data: { full_name: name.trim() }, emailRedirectTo: confirmRedirectUrl() } }));
+    async (name: string, email: string, password: string, acceptedTerms: boolean): Promise<'ok' | 'confirm'> => {
+      if (!acceptedTerms) throw new ValidationError('Para criar a conta, aceite os Termos de Uso e a Política de Privacidade.');
+      // O aceite vai junto com a conta; o banco grava o registro quando a conta é criada.
+      const acceptance = { terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, accept_platform: Platform.OS, accept_agent: userAgent() };
+      const { data } = authCheck(await supabase.auth.signUp({ email: email.trim().toLowerCase(), password, options: { data: { full_name: name.trim(), ...acceptance }, emailRedirectTo: confirmRedirectUrl() } }));
       if (!data.session || !data.user) return 'confirm';
       await finishCloudLogin(data.user);
       return 'ok';
@@ -1151,6 +1181,25 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setDb(fresh);
   }, []);
 
+  const legal = useMemo<DbContextValue['legal']>(() => {
+    const isCloud = session?.mode === 'cloud';
+    return {
+      accepted: isCloud ? legalAccepted : undefined,
+      // Só bloqueia quando o servidor respondeu: se a migração ainda não rodou, o app segue normal.
+      needsAcceptance: isCloud && legalAccepted !== undefined && (legalAccepted === null || legalAccepted.termsVersion !== TERMS_VERSION || legalAccepted.privacyVersion !== PRIVACY_VERSION),
+      accept: async () => {
+        const at = await remote.acceptLegal(TERMS_VERSION, PRIVACY_VERSION, Platform.OS, userAgent());
+        setLegalAccepted({ termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION, acceptedAt: at });
+      },
+      info: legalInfo,
+      saveInfo: async (i) => {
+        await remote.adminUpdateLegal({ legalName: i.legalName.trim(), legalDocument: i.legalDocument.trim(), privacyEmail: i.privacyEmail.trim().toLowerCase() });
+        const fresh = await remote.publicLegalInfo();
+        if (fresh) setLegalInfo(fresh);
+      },
+    };
+  }, [session?.mode, legalAccepted, legalInfo]);
+
   const value = useMemo<DbContextValue>(() => ({
     ready,
     session,
@@ -1211,7 +1260,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     claimBookingSlug,
     onlineBookingsNotice,
     clearOnlineBookingsNotice,
-  }), [claimBookingSlug, onlineBookingsNotice, clearOnlineBookingsNotice, ready, session, trialAvailable, startTrial, appConfig, openDemo, signOut, signOutEverywhere, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveRecurringBlock, removeRecurringBlock, saveExpense, removeExpense, changePassword, findClientByPhone, createClient, updateClient, setClientActive, anonymizeClient, saveService, saveProfessional, bookableProfessionals, visibleProfessionals, financeAppointments, me, plan, members, invites, redeemCode, admin, inviteMember, cancelInvite, setMemberAccess, removeMember, settings, updateSettings, resetDemo]);
+    legal,
+  }), [legal, claimBookingSlug, onlineBookingsNotice, clearOnlineBookingsNotice, ready, session, trialAvailable, startTrial, appConfig, openDemo, signOut, signOutEverywhere, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveRecurringBlock, removeRecurringBlock, saveExpense, removeExpense, changePassword, findClientByPhone, createClient, updateClient, setClientActive, anonymizeClient, saveService, saveProfessional, bookableProfessionals, visibleProfessionals, financeAppointments, me, plan, members, invites, redeemCode, admin, inviteMember, cancelInvite, setMemberAccess, removeMember, settings, updateSettings, resetDemo]);
 
   return <DbContext.Provider value={value}>{children}</DbContext.Provider>;
 }

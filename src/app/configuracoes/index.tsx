@@ -14,7 +14,7 @@ export default function SettingsHome() {
   const activePros = scoped.professionals.filter((p) => p.active).length;
   const now = useNow();
   const blocks = scoped.blocks.filter((b) => new Date(b.endAt).getTime() >= now).length;
-  const all: { href: '/configuracoes/perfil' | '/configuracoes/equipe' | '/configuracoes/aparencia' | '/configuracoes/agenda' | '/configuracoes/seguranca' | '/configuracoes/mensagens' | '/configuracoes/agendamento-online' | '/configuracoes/acessos' | '/configuracoes/plano' | '/bloqueios'; icon: IconName; title: string; detail: string }[] = [
+  const all: { href: '/configuracoes/perfil' | '/configuracoes/equipe' | '/configuracoes/aparencia' | '/configuracoes/agenda' | '/configuracoes/seguranca' | '/configuracoes/mensagens' | '/configuracoes/agendamento-online' | '/configuracoes/acessos' | '/configuracoes/plano' | '/configuracoes/privacidade' | '/bloqueios'; icon: IconName; title: string; detail: string }[] = [
     { href: '/configuracoes/perfil', icon: 'user', title: 'Perfil e loja', detail: `${settings.ownerName} · ${settings.storeName}${settings.logoUri ? ' · com logo' : ''}` },
     { href: '/configuracoes/equipe', icon: 'users', title: 'Equipe', detail: settings.teamMode === 'solo' ? 'Só eu atendo' : `${activePros} ${activePros === 1 ? 'profissional ativa' : 'profissionais ativas'}` },
     { href: '/configuracoes/aparencia', icon: 'droplet', title: 'Aparência', detail: `Modo ${THEME_LABEL[settings.themeMode].toLowerCase()} · texto ${settings.textScale === 1 ? 'normal' : settings.textScale < 1 ? 'menor' : 'maior'}` },
@@ -30,9 +30,10 @@ export default function SettingsHome() {
     { href: '/configuracoes/acessos', icon: 'shield', title: 'Acessos e permissões', detail: `${plan.used} de ${plan.seats} ${plan.seats === 1 ? 'acesso' : 'acessos'} · quem vê agenda e financeiro` },
     { href: '/configuracoes/plano', icon: 'credit-card', title: 'Plano', detail: `${planLabel[plan.plan]} · ${plan.seats} ${plan.seats === 1 ? 'pessoa' : 'pessoas'}` },
     { href: '/configuracoes/seguranca', icon: 'lock', title: 'Conta e segurança', detail: 'Trocar senha, sair' },
+    { href: '/configuracoes/privacidade', icon: 'file-text', title: 'Privacidade e termos', detail: 'LGPD: termos, seus dados e pedidos de exclusão' },
   ];
   // Quem não é dona só mexe na própria conta e nos próprios bloqueios.
-  const items = me.isOwner ? all : all.filter((it) => it.href === '/configuracoes/seguranca' || it.href === '/bloqueios');
+  const items = me.isOwner ? all : all.filter((it) => it.href === '/configuracoes/seguranca' || it.href === '/configuracoes/privacidade' || it.href === '/bloqueios');
   return (
     <Screen>
       <Card style={{ gap: 8, backgroundColor: colors.sand, borderColor: colors.sand }}>
