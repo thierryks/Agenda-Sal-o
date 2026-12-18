@@ -1,8 +1,9 @@
 import { PlanCodeHelp } from '@/components/PlanCodeHelp';
 import { PlanSummary, RedeemCodeForm } from '@/components/PlanCode';
 import { Screen } from '@/components/ui';
+import { restricted } from '@/components/OwnerOnly';
 
-export default function PlanSettings() {
+function PlanSettings() {
   return (
     <Screen padBottom={48}>
       <PlanSummary />
@@ -11,3 +12,5 @@ export default function PlanSettings() {
     </Screen>
   );
 }
+
+export default restricted(PlanSettings);

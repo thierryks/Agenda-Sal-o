@@ -156,6 +156,8 @@ export interface Client {
   notes?: string;
   sensitivities?: string;
   active: boolean;
+  /** Dados pessoais apagados a pedido da cliente (LGPD). */
+  anonymizedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

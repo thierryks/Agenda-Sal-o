@@ -6,8 +6,9 @@ import { specialtyLabel } from '@/lib/rules';
 import { colors } from '@/lib/theme';
 import type { TeamMode } from '@/lib/types';
 import { openScreen } from '@/lib/nav';
+import { restricted } from '@/components/OwnerOnly';
 
-export default function TeamSettings() {
+function TeamSettings() {
   const { settings, updateSettings, scoped, bookableProfessionals } = useDb();
   const solo = settings.teamMode === 'solo';
   const main = bookableProfessionals[0];
@@ -63,3 +64,5 @@ export default function TeamSettings() {
     </Screen>
   );
 }
+
+export default restricted(TeamSettings);

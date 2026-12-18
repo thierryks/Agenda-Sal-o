@@ -7,8 +7,9 @@ import { useDb, ValidationError } from '@/data/store';
 import { specialtyLabel } from '@/lib/rules';
 import { colors, fonts, fs, professionalColors, radius } from '@/lib/theme';
 import type { Specialty } from '@/lib/types';
+import { restricted } from '@/components/OwnerOnly';
 
-export default function ProfessionalEditor() {
+function ProfessionalEditor() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { scoped, saveProfessional } = useDb();
   const isNew = id === 'novo';
@@ -89,3 +90,5 @@ export default function ProfessionalEditor() {
     </Screen>
   );
 }
+
+export default restricted(ProfessionalEditor);

@@ -6,6 +6,7 @@ import { bookingUrlFor, friendlyError, siteOrigin, useDb } from '@/data/store';
 import { copyOrShare, sendBookingLink } from '@/lib/bookingLink';
 import { duration, money } from '@/lib/format';
 import { colors } from '@/lib/theme';
+import { restricted } from '@/components/OwnerOnly';
 
 const MAX_DAYS = [7, 15, 30, 60, 90];
 const MIN_HOURS = [0, 1, 2, 4, 12, 24];
@@ -21,7 +22,7 @@ function slugPreview(text: string): string {
 }
 
 /** A dona liga o link para as clientes marcarem sozinhas e escolhe as regras. */
-export default function OnlineBookingSettings() {
+function OnlineBookingSettings() {
   const { settings, updateSettings, claimBookingSlug, scoped, cloud } = useDb();
   const [slugText, setSlugText] = useState(settings.bookingSlug ?? slugPreview(settings.storeName));
   const [busy, setBusy] = useState(false);
@@ -161,3 +162,5 @@ export default function OnlineBookingSettings() {
     </Screen>
   );
 }
+
+export default restricted(OnlineBookingSettings);

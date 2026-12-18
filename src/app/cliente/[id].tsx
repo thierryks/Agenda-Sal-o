@@ -4,8 +4,8 @@ import { Linking, Pressable, View } from 'react-native';
 
 import { ClientBadges } from '@/components/ClientBadges';
 import { AppointmentList } from '@/components/shared';
-import { Button, Card, ChipGroup, ConfirmDialog, Divider, EmptyState, Icon, InfoRow, Screen, Text } from '@/components/ui';
-import { useDb, useNow } from '@/data/store';
+import { Banner, Button, Card, ChipGroup, ConfirmDialog, Divider, EmptyState, Icon, InfoRow, Screen, Text } from '@/components/ui';
+import { friendlyError, useDb, useNow } from '@/data/store';
 import { sendBookingLink } from '@/lib/bookingLink';
 import { dayMonth, formatPhone, shortDate, whatsappUrl } from '@/lib/format';
 import { clientOverviews, clientSourceLabel, occupiesSchedule, studioSettings } from '@/lib/rules';
@@ -16,7 +16,10 @@ type Tab = 'geral' | 'agendamentos' | 'historico' | 'observacoes';
 
 export default function ClientProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { scoped, setClientActive, settings, bookingUrl } = useDb();
+  const { scoped, setClientActive, settings, bookingUrl, me, cloud, anonymizeClient } = useDb();
+  const [confirmErase, setConfirmErase] = useState(false);
+  const [erasing, setErasing] = useState(false);
+  const [eraseError, setEraseError] = useState<string | null>(null);
   const now = useNow();
   const [tab, setTab] = useState<Tab>('geral');
   const [confirm, setConfirm] = useState(false);
@@ -60,22 +63,29 @@ export default function ClientProfile() {
       <Stack.Screen options={{ title: client.fullName.split(' ')[0] }} />
       <View style={{ gap: 8 }}>
         <Text variant="display" style={{ fontSize: fs(24) }}>{client.fullName}</Text>
-        <Pressable onPress={() => Linking.openURL(whatsappUrl(client.phone))} accessibilityLabel={`Abrir WhatsApp de ${client.fullName}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {client.anonymizedAt ? null : <Pressable onPress={() => Linking.openURL(whatsappUrl(client.phone))} accessibilityLabel={`Abrir WhatsApp de ${client.fullName}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Icon name="message-circle" size={16} color={colors.goldInk} />
           <Text variant="label" style={{ color: colors.goldInk, textDecorationLine: 'underline' }}>{formatPhone(client.phone)}</Text>
           {client.instagram ? <Text variant="small"> · {client.instagram}</Text> : null}
-        </Pressable>
+        </Pressable>}
         <ClientBadges overview={overview} />
       </View>
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {client.anonymizedAt ? (
+        <Banner tone="sage" title="Dados pessoais apagados">
+          <Text variant="small">Apagados em {shortDate(client.anonymizedAt)} a pedido da cliente. Os atendimentos continuam no financeiro, sem nome nem telefone.</Text>
+        </Banner>
+      ) : null}
+      {eraseError ? <Banner title={eraseError} /> : null}
+
+      {client.anonymizedAt ? null : <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {client.active ? <Button label="Novo agendamento" icon="calendar" onPress={() => openScreen({ pathname: '/agendamento/novo', params: { cliente: client.id } })} /> : null}
         {client.active && settings.bookingEnabled && bookingUrl ? (
           <Button label="Enviar link de agendamento" icon="link" variant="secondary" onPress={() => sendBookingLink(bookingUrl, settings.storeName, { name: client.fullName, phone: client.phone })} />
         ) : null}
         <Button label="Editar" icon="edit-2" variant="secondary" onPress={() => openScreen({ pathname: '/cliente/editar/[id]', params: { id: client.id } })} />
         <Button label={client.active ? 'Desativar' : 'Reativar'} icon={client.active ? 'user-x' : 'user-check'} variant="ghost" onPress={() => setConfirm(true)} />
-      </View>
+      </View>}
 
       <ChipGroup
         options={[
@@ -175,8 +185,36 @@ export default function ClientProfile() {
             )}
           </View>
           <Text variant="caption">Fotos e fichas de anamnese entram em etapa futura, junto com o termo de consentimento.</Text>
+          {cloud && me.isOwner && !client.anonymizedAt ? (
+            <Card style={{ gap: 8 }}>
+              <Text variant="label">Apagar dados pessoais</Text>
+              <Text variant="caption">Quando a cliente pedir (direito garantido pela LGPD), apague nome, telefone, nascimento, Instagram, observações e alergias. Os atendimentos continuam no financeiro, sem identificar a cliente. Não dá para desfazer.</Text>
+              <Button label={erasing ? 'Apagando…' : 'Apagar dados da cliente'} icon="trash-2" variant="ghost" size="sm" loading={erasing} style={{ alignSelf: 'flex-start' }} onPress={() => setConfirmErase(true)} />
+            </Card>
+          ) : null}
         </View>
       ) : null}
+
+      <ConfirmDialog
+        visible={confirmErase}
+        title="Apagar dados da cliente?"
+        description={`Nome, telefone, nascimento, Instagram, observações e alergias de ${client.fullName} serão apagados para sempre. Os valores dos atendimentos continuam no financeiro.`}
+        confirmLabel="Apagar para sempre"
+        danger
+        onCancel={() => setConfirmErase(false)}
+        onConfirm={async () => {
+          setConfirmErase(false);
+          setErasing(true);
+          setEraseError(null);
+          try {
+            await anonymizeClient(client.id);
+          } catch (err) {
+            setEraseError(friendlyError(err, 'Não foi possível apagar os dados agora. Tente de novo.'));
+          } finally {
+            setErasing(false);
+          }
+        }}
+      />
 
       <ConfirmDialog
         visible={confirm}
