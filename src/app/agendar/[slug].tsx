@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { AppIcon, Banner, Button, Card, Field, Icon, Input, Text } from '@/compo
 import { friendlyError } from '@/data/store';
 import * as remote from '@/data/supabase/remote';
 import { duration, initials, maskPhone, money, normalizePhone } from '@/lib/format';
+import { bookingPrivacyNotice } from '@/lib/legal';
 import { colors, fonts, fs } from '@/lib/theme';
 import type { PublicBookingPage, PublicBookingResult } from '@/lib/types';
 
@@ -334,6 +335,12 @@ export default function PublicBookingScreen() {
           <Field label="Recado para o salão" optional>
             <Input value={notes} onChangeText={setNotes} placeholder="Ex.: é a primeira vez" maxLength={300} multiline />
           </Field>
+          <Text variant="caption">
+            {bookingPrivacyNotice(page.storeName)}{' '}
+            <Text variant="caption" style={{ textDecorationLine: 'underline' }} onPress={() => router.push('/legal/privacidade')} accessibilityRole="link">
+              Política de Privacidade
+            </Text>
+          </Text>
           <Button label={sending ? 'Enviando…' : page.autoConfirm ? 'Confirmar horário' : 'Pedir este horário'} size="lg" onPress={submit} loading={sending} />
         </Card>
       ) : null}

@@ -1,6 +1,7 @@
 // Leitura e gravação no Supabase. A camada de dados (store.tsx) chama estas funções
 // quando a pessoa entra com uma conta de verdade (e-mail e senha).
 import type { ActivationCode, AdminTenant, AppConfig, Appointment, AppointmentStatus, PlanEvent, PublicBookingPage, PublicBookingResult, Client, DbState, Expense, Invite, Member, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
+import type { LegalInfo } from '@/lib/legal';
 import { supabase } from './client';
 import {
   recurringFromRow,
@@ -387,4 +388,36 @@ export async function publicBook(input: { slug: string; serviceId: string; profe
 export async function websiteBookingsSince(tenantId: string, sinceIso: string): Promise<number> {
   const r = await supabase.from('appointments').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('source', 'website').gt('created_at', sinceIso);
   return r.error ? 0 : (r.count ?? 0);
+}
+
+// Termos e privacidade (LGPD) ------------------------------------------------------
+
+export interface LegalAcceptance {
+  termsVersion: string;
+  privacyVersion: string;
+  acceptedAt: string;
+}
+
+/** Último aceite da pessoa logada. null = nunca aceitou. undefined = não deu para saber (ex.: migração ainda não rodou). */
+export async function myLegalAcceptance(): Promise<LegalAcceptance | null | undefined> {
+  const r = await supabase.rpc('my_legal_acceptance');
+  if (r.error) return undefined;
+  const row = (r.data as { terms_version: string; privacy_version: string; accepted_at: string }[] | null)?.[0];
+  return row ? { termsVersion: row.terms_version, privacyVersion: row.privacy_version, acceptedAt: row.accepted_at } : null;
+}
+
+export async function acceptLegal(termsVersion: string, privacyVersion: string, platform: string, userAgent: string): Promise<string> {
+  return check(await supabase.rpc('accept_legal', { terms_v: termsVersion, privacy_v: privacyVersion, platform_text: platform, agent_text: userAgent })) as string;
+}
+
+/** Quem responde pela privacidade. Abre sem login (páginas públicas). */
+export async function publicLegalInfo(): Promise<LegalInfo | null> {
+  const r = await supabase.rpc('public_legal_info');
+  const row = (r.data as { legal_name: string; legal_document: string; privacy_email: string; seller_whatsapp: string }[] | null)?.[0];
+  if (r.error || !row) return null;
+  return { legalName: row.legal_name, legalDocument: row.legal_document, privacyEmail: row.privacy_email, sellerWhatsapp: row.seller_whatsapp };
+}
+
+export async function adminUpdateLegal(info: Pick<LegalInfo, 'legalName' | 'legalDocument' | 'privacyEmail'>) {
+  check(await supabase.rpc('admin_update_legal', { cfg: { legal_name: info.legalName, legal_document: info.legalDocument, privacy_email: info.privacyEmail } }));
 }

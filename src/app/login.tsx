@@ -1,8 +1,9 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AcceptCheckbox } from '@/components/Legal';
 import { AppBrand, Banner, Button, Field, Icon, Input, Text } from '@/components/ui';
 import { friendlyError, useDb } from '@/data/store';
 import { colors, fs } from '@/lib/theme';
@@ -31,6 +32,7 @@ function AccountLogin() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
+  const [accepted, setAccepted] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const params = useLocalSearchParams<{ confirmado?: string }>();
@@ -82,10 +84,11 @@ function AccountLogin() {
       () => {
         const e = checkPassword(checkEmail({}));
         if (name.trim().length < 2) e.name = 'Informe seu nome.';
+        if (!accepted) e.terms = 'Para criar a conta, aceite os Termos de Uso e a Política de Privacidade.';
         return e;
       },
       async () => {
-        const r = await signUp(name, email, password);
+        const r = await signUp(name, email, password, accepted);
         if (r === 'confirm') {
           go('login');
           setInfo('Conta criada! Enviamos um link para o seu e-mail. Confirme por lá e depois entre aqui.');
@@ -161,6 +164,13 @@ function AccountLogin() {
         </Field>
       ) : null}
 
+      {step === 'signup' ? (
+        <View style={{ gap: 6 }}>
+          <AcceptCheckbox checked={accepted} onChange={(v) => { setAccepted(v); if (v) setErrors((e) => ({ ...e, terms: '' })); }} invalid={!!errors.terms} disabled={loading} />
+          {errors.terms ? <Text variant="caption" style={{ color: colors.clay }}>{errors.terms}</Text> : null}
+        </View>
+      ) : null}
+
       {step === 'login' ? (
         <>
           <View style={{ alignItems: 'flex-end', marginTop: -8 }}>
@@ -205,6 +215,11 @@ export default function LoginScreen() {
           </View>
 
           <AccountLogin />
+          <Text variant="caption" style={{ textAlign: 'center' }}>
+            <Text variant="caption" style={{ textDecorationLine: 'underline' }} onPress={() => router.push('/legal/termos')} accessibilityRole="link">Termos de Uso</Text>
+            {'  ·  '}
+            <Text variant="caption" style={{ textDecorationLine: 'underline' }} onPress={() => router.push('/legal/privacidade')} accessibilityRole="link">Política de Privacidade</Text>
+          </Text>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
