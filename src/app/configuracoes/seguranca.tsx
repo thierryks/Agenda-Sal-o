@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { Banner, Button, Card, Field, Input, Screen, Text } from '@/components/ui';
-import { DEMO_LOGIN, useDb, ValidationError } from '@/data/store';
+import { Banner, Button, Card, ConfirmDialog, Field, Input, Screen, Text } from '@/components/ui';
+import { DEMO_LOGIN, friendlyError, useDb, ValidationError } from '@/data/store';
 import { formatPhone } from '@/lib/format';
 
 export default function SecuritySettings() {
-  const { changePassword, signOut, cloud, session } = useDb();
+  const { changePassword, signOut, signOutEverywhere, cloud, session } = useDb();
+  const [confirmAll, setConfirmAll] = useState(false);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [repeat, setRepeat] = useState('');
@@ -22,7 +23,7 @@ export default function SecuritySettings() {
       setCurrent('');
       setNext('');
       setRepeat('');
-      setMsg({ ok: 'Senha alterada. Use a nova senha no próximo acesso.' });
+      setMsg({ ok: 'Senha alterada. Os outros aparelhos em que a conta estava aberta foram desconectados.' });
     } catch (err) {
       setMsg({ error: err instanceof ValidationError ? err.message : 'Não foi possível trocar a senha.' });
     } finally {
@@ -52,10 +53,32 @@ export default function SecuritySettings() {
       <View style={{ gap: 10 }}>
         <Button label={saving ? 'Salvando…' : 'Salvar nova senha'} onPress={save} loading={saving} />
         <Text variant="caption">
-          {cloud ? 'A senha vale em qualquer aparelho em que você entrar.' : 'Na demonstração a senha fica guardada só neste aparelho.'}
+          {cloud ? 'A senha vale em qualquer aparelho em que você entrar.' : 'Na demonstração não dá para trocar a senha.'}
         </Text>
         <Button label="Sair da conta" icon="log-out" variant="ghost" onPress={signOut} />
+        {cloud ? (
+          <>
+            <Button label="Sair de todos os aparelhos" icon="smartphone" variant="ghost" onPress={() => setConfirmAll(true)} />
+            <Text variant="caption">Use se perdeu o celular ou entrou num aparelho que não é seu. A conta é desconectada em todos, inclusive neste.</Text>
+          </>
+        ) : null}
       </View>
+      <ConfirmDialog
+        visible={confirmAll}
+        title="Sair de todos os aparelhos?"
+        description="A conta é desconectada no celular, no computador e em qualquer outro lugar em que estiver aberta. Depois é só entrar de novo com e-mail e senha."
+        confirmLabel="Sair de todos"
+        danger
+        onCancel={() => setConfirmAll(false)}
+        onConfirm={async () => {
+          setConfirmAll(false);
+          try {
+            await signOutEverywhere();
+          } catch (err) {
+            setMsg({ error: friendlyError(err, 'Não foi possível desconectar agora. Tente de novo.') });
+          }
+        }}
+      />
     </Screen>
   );
 }

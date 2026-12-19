@@ -254,8 +254,23 @@ export async function loadTenant(tenantId: string, userId: string, version: numb
 
 // Gravações -----------------------------------------------------------------
 
+/** Horário novo. */
 export async function saveAppointment(a: Appointment) {
-  check(await supabase.from('appointments').upsert(appointmentToRow(a)));
+  check(await supabase.from('appointments').insert(appointmentToRow(a)));
+}
+
+/**
+ * Alteração de um horário que já existe (status, pagamento). Usa UPDATE e não "upsert":
+ * no upsert o banco confere bloqueios e limites como se fosse um horário novo.
+ */
+export async function updateAppointment(a: Appointment) {
+  const { id: _id, tenant_id: _t, source: _s, ...row } = appointmentToRow(a);
+  check(await supabase.from('appointments').update(row).eq('id', a.id).eq('tenant_id', a.tenantId));
+}
+
+/** LGPD: apaga nome, telefone e observações da cliente. Os atendimentos ficam anônimos. */
+export async function anonymizeClient(clientId: string) {
+  check(await supabase.rpc('anonymize_client', { client: clientId }));
 }
 
 export async function saveClient(c: Client, sensitivitiesChanged: boolean) {

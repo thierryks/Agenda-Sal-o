@@ -10,8 +10,9 @@ import { addDays, capitalize, longDate, todayKey } from '@/lib/format';
 import { expenseCategoryLabel } from '@/lib/rules';
 import { goBack } from '@/lib/nav';
 import type { ExpenseCategory } from '@/lib/types';
+import { restricted, financeAll } from '@/components/OwnerOnly';
 
-export default function ExpenseForm() {
+function ExpenseForm() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { scoped, saveExpense, removeExpense } = useDb();
   const isNew = id === 'novo';
@@ -79,3 +80,5 @@ export default function ExpenseForm() {
     </Screen>
   );
 }
+
+export default restricted(ExpenseForm, financeAll);

@@ -70,6 +70,8 @@ export interface ClientRow {
   active: boolean;
   created_at: string;
   updated_at: string;
+  /** Dados apagados a pedido da cliente (LGPD). Só existe depois da migração 20261219000000. */
+  anonymized_at?: string | null;
   /** Vem de client_sensitive_notes (join opcional). */
   client_sensitive_notes?: { sensitivities: string } | null;
 }
@@ -285,6 +287,7 @@ export const clientFromRow = (r: ClientRow): Client => ({
   notes: orUndef(r.notes),
   sensitivities: r.client_sensitive_notes?.sensitivities,
   active: r.active,
+  anonymizedAt: orUndef(r.anonymized_at),
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });

@@ -6,6 +6,7 @@ import { useDb, type SettingsInput } from '@/data/store';
 import { reopenSettings } from '@/lib/nav';
 import { colors, fonts, fs, isHexColor, palettes, type PaletteId } from '@/lib/theme';
 import type { ThemeMode } from '@/lib/types';
+import { restricted } from '@/components/OwnerOnly';
 
 const SCALES = [
   { value: '0.9', label: 'Menor' },
@@ -47,7 +48,7 @@ function ColorField({ label, hint, value, presets, onApply, onClear }: { label: 
   );
 }
 
-export default function AppearanceSettings() {
+function AppearanceSettings() {
   const { settings, updateSettings } = useDb();
   const change = (patch: SettingsInput) => {
     updateSettings(patch);
@@ -131,3 +132,5 @@ export default function AppearanceSettings() {
     </Screen>
   );
 }
+
+export default restricted(AppearanceSettings);

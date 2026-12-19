@@ -9,8 +9,9 @@ import { duration } from '@/lib/format';
 import { categoryLabel } from '@/lib/rules';
 import { colors } from '@/lib/theme';
 import type { ServiceCategory } from '@/lib/types';
+import { restricted } from '@/components/OwnerOnly';
 
-export default function ServiceEditor() {
+function ServiceEditor() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { scoped, saveService, me } = useDb();
   const isNew = id === 'novo';
@@ -108,3 +109,5 @@ export default function ServiceEditor() {
     </Screen>
   );
 }
+
+export default restricted(ServiceEditor);

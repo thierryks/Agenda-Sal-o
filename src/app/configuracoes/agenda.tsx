@@ -6,6 +6,7 @@ import { useDb } from '@/data/store';
 import { reopenSettings } from '@/lib/nav';
 import { timeToMinutes } from '@/lib/rules';
 import { colors, fonts, fs, radius } from '@/lib/theme';
+import { restricted } from '@/components/OwnerOnly';
 
 const DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const HOURS = Array.from({ length: 34 }, (_, i) => {
@@ -13,7 +14,7 @@ const HOURS = Array.from({ length: 34 }, (_, i) => {
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 });
 
-export default function ScheduleSettings() {
+function ScheduleSettings() {
   const { settings, updateSettings } = useDb();
   const [opening, setOpening] = useState(settings.openingTime);
   const [closing, setClosing] = useState(settings.closingTime);
@@ -115,3 +116,5 @@ export default function ScheduleSettings() {
     </Screen>
   );
 }
+
+export default restricted(ScheduleSettings);

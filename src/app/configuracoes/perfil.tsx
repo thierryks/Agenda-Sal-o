@@ -5,8 +5,9 @@ import { Banner, Brand, Button, Card, Field, Input, Logo, Screen, Text } from '@
 import { useDb } from '@/data/store';
 import { pickLogo } from '@/lib/pickLogo';
 import { colors } from '@/lib/theme';
+import { restricted } from '@/components/OwnerOnly';
 
-export default function ProfileSettings() {
+function ProfileSettings() {
   const { settings, updateSettings } = useDb();
   const [ownerName, setOwnerName] = useState(settings.ownerName);
   const [storeName, setStoreName] = useState(settings.storeName);
@@ -73,3 +74,5 @@ export default function ProfileSettings() {
     </Screen>
   );
 }
+
+export default restricted(ProfileSettings);

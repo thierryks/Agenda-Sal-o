@@ -16,12 +16,13 @@ import * as remote from './supabase/remote';
 
 const DB_KEY = 'lmbeauty:db';
 const SESSION_KEY = 'lmbeauty:session';
-const AUTH_KEY = 'lmbeauty:auth';
+/** Senha da demonstração antiga (não existe mais); só é apagada do aparelho. */
+const LEGACY_AUTH_KEY = 'lmbeauty:auth';
 /** Última cópia dos dados da conta on-line, para abrir rápido e sem internet. */
 const CLOUD_KEY = 'lmbeauty:cloud-cache';
 
-// Conta de demonstração (etapa sem backend). Trocar por autenticação real depois.
-export const DEMO_LOGIN = { phone: '5521900000000', password: 'cilios2026', userName: 'Ana Souza' };
+// Demonstração aberta pelo painel do administrador (dados fictícios, só na memória).
+export const DEMO_LOGIN = { phone: '5521900000000', userName: 'Ana Souza' };
 
 export class ConflictError extends Error {
   constructor(public conflicts: Appointment[], public blocks: TimeBlock[] = []) {
@@ -86,6 +87,11 @@ export function friendlyError(err: unknown, fallback = 'Não foi possível concl
   return fallback;
 }
 
+/** O salão não aparece mais para a conta: foi tirada da equipe ou o salão foi apagado. */
+function isLostAccess(err: unknown): boolean {
+  return err instanceof remote.RemoteError && err.code === 'PGRST116';
+}
+
 /** Erro do Supabase vira ValidationError com a mensagem original (traduzida depois por friendlyError). */
 function authCheck<T extends { error: { message: string } | null }>(res: T): T {
   if (res.error) throw new ValidationError(res.error.message);
@@ -140,16 +146,6 @@ function migrate(raw: any): DbState | null {
     };
   }
   return d as DbState;
-}
-
-async function readAuth(): Promise<{ phone: string; password: string }> {
-  try {
-    const raw = await AsyncStorage.getItem(AUTH_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {
-    // Sem senha salva: usa a da demonstração.
-  }
-  return { phone: DEMO_LOGIN.phone, password: DEMO_LOGIN.password };
 }
 
 /** Para onde o link do e-mail de nova senha volta: a página web ou o app (lmbeauty://). */
@@ -217,9 +213,9 @@ export const PLAN_WARNING_DAYS = 7;
 interface DbContextValue {
   ready: boolean;
   session: Session | null;
-  /** Entrar na demonstração (telefone e senha guardados no aparelho). */
-  signIn(phone: string, password: string): Promise<void>;
   signOut(): Promise<void>;
+  /** Desconecta a conta em todos os aparelhos (inclusive este). */
+  signOutEverywhere(): Promise<void>;
   /** Conta de verdade no Supabase. */
   cloud: boolean;
   signInEmail(email: string, password: string): Promise<void>;
@@ -289,14 +285,14 @@ interface DbContextValue {
   removeBlock(id: string): void;
   saveExpense(id: string | null, input: ExpenseInput): Expense;
   removeExpense(id: string): void;
-  /** Troca a senha de acesso (fica no aparelho nesta versão). */
+  /** Troca a senha da conta e desconecta os outros aparelhos. */
   changePassword(current: string, next: string): Promise<void>;
-  /** Recuperação da senha na demonstração: confirma o telefone e volta à senha inicial. */
-  resetPassword(phone: string): Promise<void>;
   findClientByPhone(phone: string, ignoreId?: string): Client | undefined;
   createClient(input: ClientInput, opts?: { allowDuplicatePhone?: boolean }): Client;
   updateClient(id: string, input: ClientInput): Client;
   setClientActive(id: string, active: boolean): void;
+  /** LGPD: apaga os dados pessoais da cliente (só a dona). Os atendimentos ficam anônimos. */
+  anonymizeClient(id: string): Promise<void>;
   saveService(id: string | null, input: ServiceInput): Service;
   saveProfessional(id: string | null, input: ProfessionalInput): Professional;
   /** Profissionais que aparecem na agenda: no modo individual, só a principal. */
@@ -370,6 +366,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const loaded = useRef(false);
   const cloud = session?.mode === 'cloud' && !session.needsStore;
   const cloudRef = useRef<{ userId: string; tenantId: string } | null>(null);
+  /** Chamado quando a pessoa perdeu o acesso ao salão (definido mais abaixo). */
+  const lostAccessRef = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
     (async () => {
@@ -397,7 +395,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
                   dbRef.current = fresh;
                   setDb(fresh);
                 })
-                .catch((err) => setSyncError(`Não deu para atualizar do servidor. ${friendlyError(err)}`));
+                .catch((err) => {
+                  if (isLostAccess(err)) lostAccessRef.current().catch(() => {});
+                  else setSyncError(`Não deu para atualizar do servidor. ${friendlyError(err)}`);
+                });
             }
           }
         } else if (saved) {
@@ -442,25 +443,26 @@ export function DataProvider({ children }: { children: ReactNode }) {
     };
   }, [db, tenantId]);
 
-  const signIn = useCallback(async (phone: string, password: string) => {
-    cloudRef.current = null;
-    await new Promise((r) => setTimeout(r, 300));
-    const auth = await readAuth();
-    if (phone !== auth.phone || password !== auth.password) {
-      throw new ValidationError('Telefone ou senha incorretos.');
-    }
-    const s: Session = { userName: DEMO_LOGIN.userName, tenantId: TENANT_ID, mode: 'demo' };
-    await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s));
-    setSession(s);
-  }, []);
+  /**
+   * A pessoa perdeu o acesso ao salão (foi tirada da equipe, ou o salão foi apagado):
+   * apaga a cópia guardada no aparelho e procura de novo um salão para a conta.
+   */
 
   const refresh = useCallback(async () => {
     const c = cloudRef.current;
     if (!c) return;
-    const fresh = await remote.loadTenant(c.tenantId, c.userId, DB_VERSION);
-    dbRef.current = fresh;
-    setDb(fresh);
-    setPlanNow(Date.now());
+    try {
+      const fresh = await remote.loadTenant(c.tenantId, c.userId, DB_VERSION);
+      dbRef.current = fresh;
+      setDb(fresh);
+      setPlanNow(Date.now());
+    } catch (err) {
+      if (isLostAccess(err)) {
+        await lostAccessRef.current();
+        return;
+      }
+      throw err;
+    }
   }, []);
 
   /** Na conta on-line, grava no servidor sem travar a tela. Se falhar, avisa e recarrega do servidor. */
@@ -480,6 +482,20 @@ export function DataProvider({ children }: { children: ReactNode }) {
   /** Depois do login no Supabase: acha a loja e baixa os dados. */
   const finishCloudLoginRef = useRef<(user: { id: string; email?: string; user_metadata?: { full_name?: string } }) => Promise<void>>(async () => {});
 
+  /**
+   * Tira do aparelho tudo o que é da conta: sessão e a cópia dos dados do salão
+   * (clientes, telefones, alergias, financeiro). Assim ninguém vê nada depois de sair.
+   */
+  const clearLocal = useCallback(async () => {
+    const empty = emptyDb();
+    dbRef.current = empty;
+    setDb(empty);
+    await AsyncStorage.multiRemove([SESSION_KEY, CLOUD_KEY, DB_KEY, LEGACY_AUTH_KEY]).catch(() => {});
+    setSyncError(null);
+    setLegalAccepted(undefined);
+    setSession(null);
+  }, []);
+
   const signOut = useCallback(async () => {
     if (session?.demoFromAdmin) {
       // Sai da demonstração e volta para a conta do administrador.
@@ -495,16 +511,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (cloudRef.current || session?.mode === 'cloud') {
       cloudRef.current = null;
       await supabase.auth.signOut().catch(() => {});
-      // Não deixa os dados da loja na tela de login.
-      const empty = emptyDb();
-      dbRef.current = empty;
-      setDb(empty);
     }
-    await AsyncStorage.removeItem(SESSION_KEY);
-    setSyncError(null);
-    setLegalAccepted(undefined);
-    setSession(null);
-  }, [session?.mode, session?.demoFromAdmin]);
+    await clearLocal();
+  }, [session?.mode, session?.demoFromAdmin, clearLocal]);
+
+  const signOutEverywhere = useCallback(async () => {
+    if (session?.mode === 'cloud') authCheck(await supabase.auth.signOut({ scope: 'global' }));
+    cloudRef.current = null;
+    await clearLocal();
+  }, [session?.mode, clearLocal]);
 
   const finishCloudLogin = useCallback(async (user: { id: string; email?: string; user_metadata?: { full_name?: string } }) => {
     const userName = user.user_metadata?.full_name || user.email || 'Minha conta';
@@ -529,7 +544,29 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [loadConfig, loadLegal]);
   useLayoutEffect(() => {
     finishCloudLoginRef.current = finishCloudLogin;
-  }, [finishCloudLogin]);
+    lostAccessRef.current = async () => {
+      cloudRef.current = null;
+      const empty = emptyDb();
+      dbRef.current = empty;
+      setDb(empty);
+      await AsyncStorage.removeItem(CLOUD_KEY).catch(() => {});
+      const { data } = await supabase.auth.getUser();
+      if (data.user) await finishCloudLogin(data.user);
+      else await clearLocal();
+    };
+  }, [finishCloudLogin, clearLocal]);
+
+  // Login encerrado fora do app (senha trocada em outro aparelho, "sair de todos"):
+  // apaga os dados do aparelho e volta para a tela de entrar.
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT' && cloudRef.current) {
+        cloudRef.current = null;
+        clearLocal().catch(() => {});
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, [clearLocal]);
 
   const openDemo = useCallback(() => {
     cloudRef.current = null;
@@ -623,25 +660,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const changePassword = useCallback(async (current: string, next: string) => {
     if (next.length < 8) throw new ValidationError('A nova senha precisa ter pelo menos 8 caracteres.');
-    if (session?.mode === 'cloud' && session.email) {
-      // Confere a senha atual antes de trocar.
-      const check = await supabase.auth.signInWithPassword({ email: session.email, password: current });
-      if (check.error) throw new ValidationError('A senha atual está incorreta.');
-      authCheck(await supabase.auth.updateUser({ password: next }));
-      return;
-    }
-    const auth = await readAuth();
-    if (current !== auth.password) throw new ValidationError('A senha atual está incorreta.');
-    if (next.length < 8) throw new ValidationError('A nova senha precisa ter pelo menos 8 caracteres.');
-    await AsyncStorage.setItem(AUTH_KEY, JSON.stringify({ ...auth, password: next }));
+    if (session?.mode !== 'cloud' || !session.email) throw new ValidationError('Na demonstração não dá para trocar a senha.');
+    if (next === current) throw new ValidationError('A nova senha precisa ser diferente da atual.');
+    // Confere a senha atual antes de trocar.
+    const check = await supabase.auth.signInWithPassword({ email: session.email, password: current });
+    if (check.error) throw new ValidationError('A senha atual está incorreta.');
+    authCheck(await supabase.auth.updateUser({ password: next }));
+    // Quem tinha a senha antiga em outro aparelho perde o acesso.
+    await supabase.auth.signOut({ scope: 'others' }).catch(() => {});
   }, [session]);
-
-  const resetPassword = useCallback(async (phone: string) => {
-    await new Promise((r) => setTimeout(r, 300));
-    const auth = await readAuth();
-    if (phone !== auth.phone) throw new ValidationError('Não encontramos uma conta com este telefone.');
-    await AsyncStorage.removeItem(AUTH_KEY);
-  }, []);
 
   const checkAvailability: DbContextValue['checkAvailability'] = useCallback(
     ({ serviceId, professionalId, startAt, ignoreId }) => {
@@ -709,7 +736,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const next = { ...d, appointments: d.appointments.map((a) => (a.id === updated.id ? updated : a)) };
       dbRef.current = next;
       setDb(next);
-      push(() => remote.saveAppointment(updated));
+      push(() => remote.updateAppointment(updated));
     },
     [push],
   );
@@ -881,6 +908,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [tenantId, push],
   );
 
+  const anonymizeClient = useCallback(
+    async (id: string) => {
+      if (!cloudRef.current) throw new ValidationError('Na demonstração não dá para apagar dados.');
+      if (!meRef.current.isOwner) throw new ValidationError('Só a dona do salão apaga os dados de uma cliente.');
+      await queueRef.current.catch(() => {});
+      await remote.anonymizeClient(id);
+      await refresh();
+    },
+    [refresh],
+  );
+
   const saveService: DbContextValue['saveService'] = useCallback(
     (id, input) => {
       if (cloudRef.current && !meRef.current.isOwner) throw new ValidationError('Só a dona do salão cadastra e muda serviços.');
@@ -943,7 +981,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const me = useMemo<Me>(() => {
     const mine = session?.mode === 'cloud' ? members.find((m) => m.userId === session.userId) : undefined;
-    // Na demonstração (ou se ainda não carregou), quem usa é a dona.
+    // Conta on-line sem acesso encontrado (tirada da equipe ou dados ainda carregando):
+    // vê o mínimo, nunca os menus da dona.
+    if (session?.mode === 'cloud' && !session.needsStore && !mine) {
+      return { isOwner: false, professionalId: undefined, agendaAccess: 'own', financeAccess: 'none', canEditFor: () => false, name: session.userName };
+    }
+    // Na demonstração, quem usa é a dona.
     if (!mine || mine.role === 'owner') {
       return { isOwner: true, professionalId: mine?.professionalId, agendaAccess: 'edit_team', financeAccess: 'all', canEditFor: () => true, name: mine?.name };
     }
@@ -1164,8 +1207,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     startTrial,
     appConfig,
     openDemo,
-    signIn,
     signOut,
+    signOutEverywhere,
     cloud,
     signInEmail,
     signUp,
@@ -1190,11 +1233,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
     saveExpense,
     removeExpense,
     changePassword,
-    resetPassword,
     findClientByPhone,
     createClient,
     updateClient,
     setClientActive,
+    anonymizeClient,
     saveService,
     saveProfessional,
     bookableProfessionals,
@@ -1218,7 +1261,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     onlineBookingsNotice,
     clearOnlineBookingsNotice,
     legal,
-  }), [legal, claimBookingSlug, onlineBookingsNotice, clearOnlineBookingsNotice, ready, session, trialAvailable, startTrial, appConfig, openDemo, signIn, signOut, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveRecurringBlock, removeRecurringBlock, saveExpense, removeExpense, changePassword, resetPassword, findClientByPhone, createClient, updateClient, setClientActive, saveService, saveProfessional, bookableProfessionals, visibleProfessionals, financeAppointments, me, plan, members, invites, redeemCode, admin, inviteMember, cancelInvite, setMemberAccess, removeMember, settings, updateSettings, resetDemo]);
+  }), [legal, claimBookingSlug, onlineBookingsNotice, clearOnlineBookingsNotice, ready, session, trialAvailable, startTrial, appConfig, openDemo, signOut, signOutEverywhere, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveRecurringBlock, removeRecurringBlock, saveExpense, removeExpense, changePassword, findClientByPhone, createClient, updateClient, setClientActive, anonymizeClient, saveService, saveProfessional, bookableProfessionals, visibleProfessionals, financeAppointments, me, plan, members, invites, redeemCode, admin, inviteMember, cancelInvite, setMemberAccess, removeMember, settings, updateSettings, resetDemo]);
 
   return <DbContext.Provider value={value}>{children}</DbContext.Provider>;
 }

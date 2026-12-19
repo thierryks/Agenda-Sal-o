@@ -18,7 +18,8 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.leticiamariana.agenda"
+      "package": "com.leticiamariana.agenda",
+      "allowBackup": false
     },
     "web": {
       "favicon": "./assets/favicon.png",

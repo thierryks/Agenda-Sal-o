@@ -7,12 +7,13 @@ import { money } from '@/lib/format';
 import { openScreen } from '@/lib/nav';
 import { agendaAccessLabel, financeAccessLabel, planLabel, planPrice } from '@/lib/plans';
 import type { AgendaAccess, FinanceAccess, Member } from '@/lib/types';
+import { restricted } from '@/components/OwnerOnly';
 
 const agendaOptions = (Object.keys(agendaAccessLabel) as AgendaAccess[]).map((k) => ({ value: k, label: agendaAccessLabel[k].label, detail: agendaAccessLabel[k].detail }));
 const financeOptions = (Object.keys(financeAccessLabel) as FinanceAccess[]).map((k) => ({ value: k, label: financeAccessLabel[k].label, detail: financeAccessLabel[k].detail }));
 
 /** Dona: quem tem login na loja, convites e o que cada pessoa pode ver. */
-export default function AccessSettings() {
+function AccessSettings() {
   const { cloud, appConfig, plan, members, invites, scoped, inviteMember, cancelInvite, setMemberAccess, removeMember } = useDb();
   const [email, setEmail] = useState('');
   const [professionalId, setProfessionalId] = useState('');
@@ -148,3 +149,5 @@ export default function AccessSettings() {
     </Screen>
   );
 }
+
+export default restricted(AccessSettings);

@@ -8,6 +8,7 @@ import { DEFAULT_TEMPLATES, fillTemplate, MESSAGE_KINDS, messageMeta, TEMPLATE_V
 import { goBack } from '@/lib/nav';
 import { colors } from '@/lib/theme';
 import type { Appointment } from '@/lib/types';
+import { restricted } from '@/components/OwnerOnly';
 
 /** Horário de exemplo para mostrar como a mensagem vai ficar. */
 function sampleAppointment(professionalName: string): Appointment {
@@ -35,7 +36,7 @@ function sampleAppointment(professionalName: string): Appointment {
   };
 }
 
-export default function MessageSettings() {
+function MessageSettings() {
   const { settings, updateSettings } = useDb();
   const [kind, setKind] = useState<MessageKind>('reminder');
   const [texts, setTexts] = useState<Record<MessageKind, string>>(() => {
@@ -100,3 +101,5 @@ export default function MessageSettings() {
     </Screen>
   );
 }
+
+export default restricted(MessageSettings);
