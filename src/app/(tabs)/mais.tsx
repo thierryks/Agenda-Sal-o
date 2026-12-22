@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { TabScreen } from '@/components/shared';
-import { Button, Card, Icon, Logo, PageHeader, Text, type IconName } from '@/components/ui';
-import { useDb } from '@/data/store';
+import { Banner, Button, Card, Icon, Logo, PageHeader, Text, type IconName } from '@/components/ui';
+import { friendlyError, useDb } from '@/data/store';
 import { colors } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
 
@@ -18,7 +18,9 @@ const tools: { label: string; icon: IconName; description: string; href: '/finan
 ];
 
 export default function MoreScreen() {
-  const { settings, signOut, cloud, session, refresh, me } = useDb();
+  const { settings, signOut, cloud, session, refresh, me, tenants, switchTenant } = useDb();
+  const others = tenants.filter((t) => t.id !== session?.tenantId);
+  const [switchError, setSwitchError] = useState<string | null>(null);
   const shownTools = tools.filter((t) => (t.href === '/financeiro' || t.href === '/relatorios' ? me.financeAccess !== 'none' : t.href.startsWith('/configuracoes') || t.href === '/posts' ? me.isOwner : true));
   const [refreshing, setRefreshing] = useState(false);
   return (
@@ -70,6 +72,25 @@ export default function MoreScreen() {
           </Card>
         </Pressable>
       </View>
+
+      {cloud && others.length > 0 ? (
+        <View style={{ gap: 10 }}>
+          <Text variant="heading">Trocar de salão</Text>
+          {switchError ? <Banner title={switchError} /> : null}
+          {others.map((t) => (
+            <Button
+              key={t.id}
+              label={`Abrir ${t.name}`}
+              icon="repeat"
+              variant="secondary"
+              onPress={() => {
+                setSwitchError(null);
+                switchTenant(t.id).catch((err) => setSwitchError(friendlyError(err)));
+              }}
+            />
+          ))}
+        </View>
+      ) : null}
 
       {cloud ? (
         <View style={{ gap: 10 }}>

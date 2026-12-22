@@ -56,6 +56,8 @@ Deno.serve(async (req) => {
       model: MODEL,
       maxTokens: 500,
       temperature: 0.2,
+      // Menos que os 15 s que o app espera (src/lib/support.ts): se demorar, a pergunta do dia é devolvida.
+      timeoutMs: 11_000,
     });
     const reply = parseReply(raw);
     if (!reply.answer) throw new Error('resposta vazia');

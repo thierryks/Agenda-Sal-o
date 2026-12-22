@@ -5,6 +5,7 @@ import { Banner, Button, ChipGroup, Field, Input, Screen, Select, Text, Toggle }
 import { useDb } from '@/data/store';
 import { reopenSettings } from '@/lib/nav';
 import { timeToMinutes } from '@/lib/rules';
+import { DEFAULT_TIMEZONE, TIMEZONES } from '@/lib/timezones';
 import { colors, fonts, fs, radius } from '@/lib/theme';
 import { restricted } from '@/components/OwnerOnly';
 
@@ -25,6 +26,7 @@ function ScheduleSettings() {
   const [to, setTo] = useState(String(settings.maintenanceToDays));
   const [newDays, setNewDays] = useState(String(settings.newClientDays));
   const [confirmDestructive, setConfirmDestructive] = useState(settings.confirmDestructive);
+  const [zone, setZone] = useState(settings.timezone ?? DEFAULT_TIMEZONE);
   const [error, setError] = useState<string | null>(null);
 
   function save() {
@@ -36,7 +38,7 @@ function ScheduleSettings() {
     if (!Number.isInteger(f) || !Number.isInteger(t) || f < 1 || t < f || t > 120) return setError('Confira a janela de manutenção: o “até” precisa ser maior ou igual ao “de”.');
     if (!Number.isInteger(n) || n < 1 || n > 365) return setError('Cliente nova: use de 1 a 365 dias.');
     setError(null);
-    updateSettings({ openingTime: opening, closingTime: closing, workingWeekdays: [...days].sort(), slotStepMinutes: Number(step), minFreeSlotMinutes: Number(minFree), maintenanceFromDays: f, maintenanceToDays: t, newClientDays: n, confirmDestructive });
+    updateSettings({ openingTime: opening, closingTime: closing, workingWeekdays: [...days].sort(), slotStepMinutes: Number(step), minFreeSlotMinutes: Number(minFree), maintenanceFromDays: f, maintenanceToDays: t, newClientDays: n, confirmDestructive, ...(settings.timezone ? { timezone: zone } : {}) });
     reopenSettings('agenda');
   }
 
@@ -78,6 +80,12 @@ function ScheduleSettings() {
           })}
         </View>
       </Field>
+
+      {settings.timezone ? (
+        <Field label="Fuso horário do salão" hint="Usado no link de agendamento e nos horários bloqueados.">
+          <Select title="Fuso horário do salão" placeholder="Fuso horário" value={zone} onChange={setZone} options={TIMEZONES} />
+        </Field>
+      ) : null}
 
       <Text variant="heading" style={{ marginTop: 6 }}>Horários</Text>
       <Field label="Intervalo entre horários" hint="De quanto em quanto tempo aparecem os horários para marcar.">

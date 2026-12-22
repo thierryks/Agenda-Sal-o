@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Platform, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { NoData, StatusBars } from '@/components/StatusBars';
 import { Logo } from '@/components/ui';
 import { DataProvider, useDb } from '@/data/store';
 import { restoreSettings, takePendingReopen } from '@/lib/nav';
@@ -18,7 +19,7 @@ function RootStack() {
   // As cores ficam num objeto do módulo (mutável). Sem isto, o React Compiler guardaria
   // as opções do cabeçalho com as cores antigas ao trocar o tema.
   'use no memo';
-  const { ready, session, settings, cloud, me, plan, legal } = useDb();
+  const { ready, session, settings, cloud, me, plan, legal, recovering, waitingData } = useDb();
   const scheme = useColorScheme();
   const dark = settings.themeMode === 'dark' || (settings.themeMode === 'system' && scheme === 'dark');
   // Ao mudar aparência ou regras da agenda, aplica e redesenha o app inteiro (a chave muda).
@@ -66,10 +67,13 @@ function RootStack() {
       </View>
     );
   }
+  // Conta aberta sem nenhum dado neste aparelho (primeira vez sem internet, por exemplo).
+  if (waitingData && !recovering) return <NoData />;
   // Conta on-line que ainda não aceitou a versão atual dos Termos e da Política: só a tela de aceite.
-  const needsTerms = !!session && legal.needsAcceptance;
-  const needsStore = !!session?.needsStore && !needsTerms;
-  const loggedIn = !!session && !session.needsStore && !needsTerms;
+  const signedIn = !!session && !recovering;
+  const needsTerms = signedIn && legal.needsAcceptance;
+  const needsStore = signedIn && !!session.needsStore && !needsTerms;
+  const loggedIn = signedIn && !session.needsStore && !needsTerms;
   // Primeiro acesso da dona na conta on-line: passo a passo antes da agenda.
   // Plano vencido ou nunca ativado: só a tela de código (os dados continuam guardados).
   const expired = loggedIn && cloud && plan.expired;
@@ -88,9 +92,11 @@ function RootStack() {
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        <Stack.Protected guard={!session}>
+        <Stack.Protected guard={!session && !recovering}>
           <Stack.Screen name="login" options={{ headerShown: false, title: 'Entrar' }} />
-          {/* O link do e-mail abre sem sessão no app; a sessão só entra depois de gravar a senha. */}
+        </Stack.Protected>
+        {/* Link de nova senha: vale mesmo com outra conta aberta no aparelho. Nada mais abre até salvar ou desistir. */}
+        <Stack.Protected guard={!session || recovering}>
           <Stack.Screen name="nova-senha" options={{ headerShown: false, title: 'Nova senha' }} />
         </Stack.Protected>
         <Stack.Protected guard={needsTerms}>
@@ -138,7 +144,7 @@ function RootStack() {
           <Stack.Screen name="configuracoes/privacidade" dangerouslySingular options={{ title: 'Privacidade e termos' }} />
         </Stack.Protected>
         {/* Por último: o painel nunca deve ser a tela para onde o app redireciona. */}
-        <Stack.Protected guard={!!session?.isAdmin && !needsTerms}>
+        <Stack.Protected guard={signedIn && !!session.isAdmin && !needsTerms}>
           <Stack.Screen name="admin" dangerouslySingular options={{ title: 'Painel do administrador' }} />
           <Stack.Screen name="salao/[id]" dangerouslySingular={(_n, params) => String(params.id ?? '')} options={{ title: 'Salão' }} />
         </Stack.Protected>
@@ -147,6 +153,7 @@ function RootStack() {
         {/* Termos e Política: abrem com ou sem login (cadastro, tela de aceite, link de agendamento). */}
         <Stack.Screen name="legal/[doc]" options={{ title: 'Termos e privacidade' }} />
       </Stack>
+      <StatusBars />
     </>
   );
 }

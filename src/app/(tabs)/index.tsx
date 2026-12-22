@@ -126,7 +126,7 @@ export default function Dashboard() {
           />
         </KpiRow>
         <KpiRow>
-          <Kpi label="Pagamentos pendentes" icon="alert-circle" value={s.pendingSignals.length} attention={s.pendingSignals.length > 0} hint={`Sinais em aberto: ${money(s.pendingSignalsInCents)}`} />
+          <Kpi label="Pagamentos pendentes" icon="alert-circle" value={s.pendingSignals.length} attention={s.pendingSignals.length > 0} hint={money$ ? `Sinais em aberto: ${money(s.pendingSignalsInCents)}` : 'Sinais em aberto'} />
           {money$ ? <Kpi label="Recebido este mês" icon="dollar-sign" value={money(monthIncome)} hint={me.financeAccess === 'own' ? 'Seus atendimentos' : 'Abrir financeiro'} onPress={() => openScreen('/financeiro')} /> : null}
         </KpiRow>
       </View>

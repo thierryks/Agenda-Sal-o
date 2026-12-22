@@ -8,26 +8,26 @@ import { friendlyError } from '@/data/store';
 import * as remote from '@/data/supabase/remote';
 import { duration, initials, maskPhone, money, normalizePhone } from '@/lib/format';
 import { bookingPrivacyNotice } from '@/lib/legal';
+import { DEFAULT_TIMEZONE } from '@/lib/timezones';
 import { colors, fonts, fs } from '@/lib/theme';
 import type { PublicBookingPage, PublicBookingResult } from '@/lib/types';
 
-const TZ = 'America/Sao_Paulo';
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
-/** Data (AAAA-MM-DD) no horário de Brasília, que é o do salão. */
-function spDateKey(d: Date): string {
+/** Data (AAAA-MM-DD) no fuso do salão. */
+function dayIn(zone: string, d: Date): string {
   try {
-    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
     return parts.slice(0, 10);
   } catch {
     const x = new Date(d.getTime() - 3 * 3_600_000);
     return x.toISOString().slice(0, 10);
   }
 }
-function spTime(iso: string): string {
+function timeIn(zone: string, iso: string): string {
   try {
-    return new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
+    return new Intl.DateTimeFormat('pt-BR', { timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
   } catch {
     return new Date(new Date(iso).getTime() - 3 * 3_600_000).toISOString().slice(11, 16);
   }
@@ -57,7 +57,10 @@ export default function PublicBookingScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [serviceId, setServiceId] = useState('');
   const [professionalId, setProfessionalId] = useState<string>('any');
-  const [today] = useState(() => spDateKey(new Date()));
+  // Tudo no horário do salão, mesmo que a cliente esteja em outro fuso.
+  const zone = page?.timezone ?? DEFAULT_TIMEZONE;
+  const [openedAt] = useState(() => new Date());
+  const today = dayIn(zone, openedAt);
   const [day, setDay] = useState('');
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [slotsFor, setSlotsFor] = useState('');
@@ -183,7 +186,7 @@ export default function PublicBookingScreen() {
   );
 
   if (done) {
-    const key = spDateKey(new Date(done.startAt));
+    const key = dayIn(zone, new Date(done.startAt));
     return wrap(
       <>
         {header}
@@ -193,7 +196,7 @@ export default function PublicBookingScreen() {
           <Text variant="small" style={{ textAlign: 'center' }}>
             {done.serviceName} com {done.professionalName}
             {'\n'}
-            {longDay(key)} às {spTime(done.startAt)}
+            {longDay(key)} às {timeIn(zone, done.startAt)}
           </Text>
           <Text variant="small" style={{ textAlign: 'center' }}>
             {done.status === 'confirmed' ? 'Está tudo certo. Se precisar mudar, fale com o salão.' : 'O salão vai confirmar com você pelo WhatsApp.'}
@@ -299,7 +302,7 @@ export default function PublicBookingScreen() {
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {visibleSlots.map((x) => {
                 const active = slot?.startAt === x.startAt;
-                const t = spTime(x.startAt);
+                const t = timeIn(zone, x.startAt);
                 return (
                   <Pressable
                     key={x.startAt}
@@ -324,7 +327,7 @@ export default function PublicBookingScreen() {
         <Card style={{ gap: 14 }}>
           <Text variant="small">
             <Text variant="label">{service.name}</Text>
-            {!solo || professionalId === 'any' ? ` com ${profName(slot.professionalId)}` : ''}, {longDay(spDateKey(new Date(slot.startAt)))} às {spTime(slot.startAt)}. Valor: {money(service.priceInCents)}.
+            {!solo || professionalId === 'any' ? ` com ${profName(slot.professionalId)}` : ''}, {longDay(dayIn(zone, new Date(slot.startAt)))} às {timeIn(zone, slot.startAt)}. Valor: {money(service.priceInCents)}.
           </Text>
           <Field label="Seu nome" error={errors.name}>
             <Input value={name} onChangeText={setName} placeholder="Nome e sobrenome" maxLength={120} autoComplete="name" invalid={!!errors.name} />

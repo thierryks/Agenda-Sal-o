@@ -23,7 +23,7 @@ export interface GroqMessage {
   content: string;
 }
 
-export async function askGroq(input: { system: string; messages: GroqMessage[]; model: string; maxTokens?: number; temperature?: number }): Promise<string> {
+export async function askGroq(input: { system: string; messages: GroqMessage[]; model: string; maxTokens?: number; temperature?: number; timeoutMs?: number }): Promise<string> {
   const key = Deno.env.get('GROQ_API_KEY');
   if (!key) throw new AiError('not_configured', 'A inteligência artificial ainda não foi ligada.', 503);
   let res: Response;
@@ -40,7 +40,7 @@ export async function askGroq(input: { system: string; messages: GroqMessage[]; 
         reasoning_effort: 'low',
         include_reasoning: false,
       }),
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.timeout(input.timeoutMs ?? 25_000),
     });
   } catch (err) {
     console.error('groq: sem resposta', String(err));

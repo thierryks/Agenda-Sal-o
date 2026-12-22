@@ -5,6 +5,7 @@ import { Banner, Brand, Button, Card, ChipGroup, Field, Icon, Input, Logo, Scree
 import { useDb, ValidationError } from '@/data/store';
 import { pickLogo } from '@/lib/pickLogo';
 import { specialtyLabel } from '@/lib/rules';
+import { deviceTimezone } from '@/lib/timezones';
 import { colors, palettes, type PaletteId } from '@/lib/theme';
 import type { Specialty, ThemeMode } from '@/lib/types';
 
@@ -64,7 +65,8 @@ export default function Onboarding() {
     if (ch * 60 + cm <= oh * 60 + om) return setError('O horário de fechar precisa ser depois do de abrir.');
     if (!days.length) return setError('Escolha pelo menos um dia de atendimento.');
     setError(null);
-    updateSettings({ openingTime: opening, closingTime: closing, workingWeekdays: [...days].sort() });
+    const zone = deviceTimezone();
+    updateSettings({ openingTime: opening, closingTime: closing, workingWeekdays: [...days].sort(), ...(zone ? { timezone: zone } : {}) });
     next();
   }
 
@@ -72,7 +74,7 @@ export default function Onboarding() {
     setError(null);
     try {
       const pro = saveProfessional(null, { name: proName, active: true, specialties: [proSpecialty], color: ['#7a5c8e', '#4f6e4b', '#a0524d', '#3f6c8a', '#8a6d3b'][scoped.professionals.length % 5] });
-      if (proEmail.trim()) inviteMember({ email: proEmail, professionalId: pro.id, agendaAccess: 'view_team', financeAccess: 'own' });
+      if (proEmail.trim()) inviteMember({ email: proEmail, professionalId: pro.id, agendaAccess: 'view_team', financeAccess: 'own', clientsAccess: 'own' });
       setProName('');
       setProEmail('');
     } catch (err) {
