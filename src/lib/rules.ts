@@ -137,12 +137,14 @@ export type SignalState = 'none' | 'paid' | 'pending';
 
 /** Dia em que o sinal foi recebido. Vazio = não foi pago. */
 export function signalPaidOn(a: Appointment): string | undefined {
-  if (a.signalInCents <= 0) return undefined;
+  if (!a.signalInCents || a.signalInCents <= 0) return undefined;
   return a.signalPaidAt ?? (a.history ?? []).find((h) => h.to === 'signal_paid')?.at;
 }
 
 /** Concluído conta como pago: o valor recebido no fim já inclui o sinal. */
 export function signalState(a: Appointment): SignalState {
+  // Valor escondido: só o status diz alguma coisa.
+  if (a.signalInCents === undefined) return a.status === 'signal_pending' ? 'pending' : a.status === 'signal_paid' ? 'paid' : 'none';
   if (a.signalInCents <= 0) return 'none';
   return signalPaidOn(a) || a.status === 'signal_paid' || a.status === 'completed' ? 'paid' : 'pending';
 }
@@ -384,10 +386,11 @@ export function dashboardSummary(appointments: Appointment[], clients: Client[],
     today,
     todayActiveCount: todayActive.length,
     awaitingConfirmation,
-    expectedRevenueTodayInCents: todayActive.reduce((s, a) => s + a.priceInCents, 0),
+    expectedRevenueTodayInCents: todayActive.reduce((s, a) => s + (a.priceInCents ?? 0), 0),
     maintenanceDueCount: overviews.filter((o) => needsMaintenance(o.maintenance)).length,
     pendingSignals,
-    pendingSignalsInCents: pendingSignals.reduce((s, a) => s + a.signalInCents, 0),
+    /** Vazio = algum dos valores está escondido, então a soma não valeria. */
+    pendingSignalsInCents: pendingSignals.some((a) => a.signalInCents === undefined) ? undefined : pendingSignals.reduce((s, a) => s + (a.signalInCents ?? 0), 0),
   };
 }
 
@@ -489,9 +492,9 @@ export function inPeriod(dateKey: string, p: Period): boolean {
   return dateKey >= p.from && dateKey <= p.to;
 }
 
-/** Valor recebido de um atendimento concluído. Sem registro, considera o preço cheio. */
+/** Valor recebido de um atendimento concluído. Sem registro, considera o preço cheio. Use só com quem vê os valores. */
 export function receivedFor(a: Appointment): number {
-  return a.paidInCents ?? a.priceInCents;
+  return a.paidInCents ?? a.priceInCents ?? 0;
 }
 
 export interface FinanceEntry {
@@ -516,7 +519,7 @@ function keepsSignal(status: AppointmentStatus): boolean {
 export function financeSummary(appointments: Appointment[], expenses: Expense[], p: Period, todayKey: string) {
   const inP = appointments.filter((a) => inPeriod(dateKeyOf(a.startAt), p));
   const completed = inP.filter((a) => a.status === 'completed');
-  const paidSignal = (a: Appointment) => (signalPaidOn(a) ? Math.min(a.signalInCents, a.status === 'completed' ? receivedFor(a) : a.signalInCents) : 0);
+  const paidSignal = (a: Appointment) => (signalPaidOn(a) ? Math.min(a.signalInCents ?? 0, a.status === 'completed' ? receivedFor(a) : (a.signalInCents ?? 0)) : 0);
   const rest = (a: Appointment) => receivedFor(a) - paidSignal(a);
   const signals = appointments.filter((a) => {
     const on = signalPaidOn(a);
@@ -536,7 +539,7 @@ export function financeSummary(appointments: Appointment[], expenses: Expense[],
   // A receber: atendimentos futuros (a partir de hoje) que ainda vão acontecer.
   const toReceive = inP
     .filter((a) => occupiesSchedule(a.status) && a.status !== 'completed' && dateKeyOf(a.startAt) >= todayKey)
-    .reduce((s, a) => s + a.priceInCents - (signalState(a) === 'paid' ? a.signalInCents : 0), 0);
+    .reduce((s, a) => s + (a.priceInCents ?? 0) - (signalState(a) === 'paid' ? (a.signalInCents ?? 0) : 0), 0);
   const entries: FinanceEntry[] = [
     ...completed.map((a) => ({
       id: `in_${a.id}`,

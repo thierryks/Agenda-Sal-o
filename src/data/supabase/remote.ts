@@ -276,8 +276,40 @@ async function allRows<T extends { id: string }>(query: (from: number, to: numbe
 
 const CLIENT_COLUMNS = '*, client_sensitive_notes(sensitivities)';
 const APPOINTMENT_COLUMNS = '*, appointment_status_history(from_status, to_status, changed_at)';
+
+/**
+ * Horários com os valores que a pessoa pode ver (os outros vêm vazios).
+ * Antes da migração 20261223010000 a função não existe: lê direto da tabela, como antes.
+ */
+async function appointmentRows(tenantId: string, since: string | null): Promise<AppointmentRow[]> {
+  try {
+    return await allRows<AppointmentRow>((from, to) =>
+      supabase
+        .rpc('visible_appointments', since ? { t: tenantId, since } : { t: tenantId }, { count: 'exact' })
+        .select(APPOINTMENT_COLUMNS)
+        .order('created_at')
+        .order('id')
+        .order('changed_at', { referencedTable: 'appointment_status_history' })
+        .range(from, to),
+    );
+  } catch (err) {
+    if (!(err instanceof RemoteError) || !/PGRST202|42883/.test(err.code ?? '')) throw err;
+  }
+  return allRows<AppointmentRow>((from, to) => {
+    const q = supabase.from('appointments').select(APPOINTMENT_COLUMNS, { count: 'exact' }).eq('tenant_id', tenantId);
+    return (since ? q.gte('updated_at', since) : q)
+      .order('created_at')
+      .order('id')
+      .order('changed_at', { referencedTable: 'appointment_status_history' })
+      .range(from, to);
+  });
+}
+
 /** Folga ao buscar só o que mudou: gravações que estavam no meio do caminho na última vez. */
 const OVERLAP_MS = 5 * 60_000;
+
+/** O que decide quais valores a pessoa vê. */
+const accessOf = (m: Member) => [m.role, m.agendaAccess, m.financeAccess, m.professionalId ?? null];
 
 function newest(list: { updatedAt: string }[]): number {
   return list.reduce((max, x) => Math.max(max, new Date(x.updatedAt).getTime() || 0), 0);
@@ -300,7 +332,7 @@ export async function loadTenant(tenantId: string, userId: string, version: numb
     if (r.error) throw new RemoteError(r.error.message, r.error.code);
     return r.count ?? 0;
   };
-  const [tenant, settings, profile, professionals, services, clientRows, appointmentRows, blocks, expenseRows, members, invites, recurring, clientCount, appointmentCount] = await Promise.all([
+  const [tenant, settings, profile, professionals, services, clientRows, changedRows, blocks, expenseRows, members, invites, recurring, clientCount, appointmentCount] = await Promise.all([
     // '*': funciona antes e depois da migração do teste grátis (coluna trial).
     supabase.from('tenants').select('*').eq('id', tenantId).single(),
     supabase.from('tenant_settings').select('*').eq('tenant_id', tenantId).single(),
@@ -311,14 +343,7 @@ export async function loadTenant(tenantId: string, userId: string, version: numb
       const q = supabase.from('clients').select(CLIENT_COLUMNS, { count: 'exact' }).eq('tenant_id', tenantId);
       return (clientsSince ? q.gte('updated_at', clientsSince) : q).order('created_at').order('id').range(from, to);
     }),
-    allRows<AppointmentRow>((from, to) => {
-      const q = supabase.from('appointments').select(APPOINTMENT_COLUMNS, { count: 'exact' }).eq('tenant_id', tenantId);
-      return (appointmentsSince ? q.gte('updated_at', appointmentsSince) : q)
-        .order('created_at')
-        .order('id')
-        .order('changed_at', { referencedTable: 'appointment_status_history' })
-        .range(from, to);
-    }),
+    appointmentRows(tenantId, appointmentsSince),
     allRows<TimeBlockRow>((from, to) => supabase.from('time_blocks').select('*', { count: 'exact' }).eq('tenant_id', tenantId).order('start_at').order('id').range(from, to)),
     allRows<ExpenseRow>((from, to) => supabase.from('expenses').select('*', { count: 'exact' }).eq('tenant_id', tenantId).order('created_at').order('id').range(from, to)),
     supabase.from('tenant_members').select('*, professionals(name)').eq('tenant_id', tenantId),
@@ -333,9 +358,14 @@ export async function loadTenant(tenantId: string, userId: string, version: numb
   const ownerName = (check(profile) as { full_name: string } | null)?.full_name || 'Minha conta';
   const pros = (check(professionals) as ProfessionalRow[]).map(professionalFromRow);
   const clients = mergeById(clientsSince ? (base?.clients ?? []) : [], clientRows.map(clientFromRow));
-  const changed = appointmentRows.map((r) => appointmentFromRow(r));
+  const changed = changedRows.map((r) => appointmentFromRow(r));
   const merged = mergeById(appointmentsSince ? (base?.appointments ?? []) : [], changed);
-  if ((clientCount !== null && clientCount !== clients.length) || (appointmentCount !== null && appointmentCount !== merged.length)) {
+  const memberRows = check(members) as unknown as MemberRow[];
+  // A dona mudou a permissão desta pessoa: os valores que já estavam no aparelho podem ter que sumir ou aparecer.
+  const now = memberRows.find((m) => m.user_id === userId);
+  const was = base?.members?.find((m) => m.userId === userId);
+  const accessChanged = !!base && (!now || !was || JSON.stringify(accessOf(memberFromRow(now, ''))) !== JSON.stringify(accessOf(was)));
+  if (accessChanged || (clientCount !== null && clientCount !== clients.length) || (appointmentCount !== null && appointmentCount !== merged.length)) {
     return loadTenant(tenantId, userId, version);
   }
   // Os nomes vêm das listas: se a cliente ou a profissional mudou de nome, muda em todos os horários.
@@ -355,7 +385,7 @@ export async function loadTenant(tenantId: string, userId: string, version: numb
     // Antes de rodar a migração dos horários fixos a tabela não existe: segue sem eles.
     recurringBlocks: recurring.error ? [] : ((recurring.data ?? []) as RecurringBlockRow[]).map(recurringFromRow),
     alerts: [],
-    members: (check(members) as unknown as MemberRow[]).map((m) => memberFromRow(m, m.user_id === userId ? ownerName : 'Pessoa da equipe')),
+    members: memberRows.map((m) => memberFromRow(m, m.user_id === userId ? ownerName : 'Pessoa da equipe')),
     invites: (check(invites) as InviteRow[]).map(inviteFromRow),
   };
 }

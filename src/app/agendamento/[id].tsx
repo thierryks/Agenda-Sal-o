@@ -34,7 +34,10 @@ export default function AppointmentDetail() {
   }
 
   const sig = signalState(a);
-  const showPrice = me.financeAccess !== 'none';
+  // Valor escondido não vira "R$ 0,00" na tela nem volta para o banco.
+  const showPrice = me.seesMoneyOf(a.professionalId) && a.priceInCents !== undefined;
+  const price = a.priceInCents ?? 0;
+  const signalTooHigh = !!signal && a.priceInCents !== undefined && signal > a.priceInCents;
   const next = nextStatuses[a.status];
   const isDestructive = (s: AppointmentStatus) => DESTRUCTIVE.has(s) || a.status === 'completed';
   const primary = next.filter((s) => !isDestructive(s));
@@ -42,13 +45,14 @@ export default function AppointmentDetail() {
   const labelFor = (s: AppointmentStatus) => (a.status === 'completed' ? 'Desfazer conclusão' : a.status === 'signal_pending' && s === 'confirmed' ? 'Confirmar sem sinal' : (statusActionLabel[s] ?? statusMeta[s].label));
 
   const openPayment = (mode: 'complete' | 'edit') => {
-    setPaid(a.paidInCents ?? a.priceInCents);
+    setPaid(a.paidInCents ?? price);
     setMethod(a.paymentMethod ?? 'pix');
     setPayMode(mode);
   };
+  const payment = { paidInCents: showPrice ? paid : undefined, paymentMethod: method };
   const act = (s: AppointmentStatus) => {
     if (s === 'completed') openPayment('complete');
-    else if (s === 'signal_pending') setSignal(a.signalInCents);
+    else if (s === 'signal_pending') setSignal(a.signalInCents ?? 0);
     else setAppointmentStatus(a.id, s);
   };
   // Desfazer a conclusão apaga o pagamento registrado: sempre pergunta.
@@ -99,7 +103,7 @@ export default function AppointmentDetail() {
         <Divider />
         {showPrice ? (
           <>
-            <InfoRow label="Valor" value={money(a.priceInCents)} />
+            <InfoRow label="Valor" value={money(price)} />
             <Divider />
           </>
         ) : null}
@@ -107,10 +111,10 @@ export default function AppointmentDetail() {
           label="Sinal"
           value={
             sig === 'none' ? (
-              <Text variant="small">Sem sinal</Text>
+              <Text variant="small">{a.signalInCents === undefined ? 'Valor escondido' : 'Sem sinal'}</Text>
             ) : (
               <Text variant="label" style={{ color: sig === 'paid' ? colors.sage : colors.amber }}>
-                {sig === 'paid' ? 'Sinal pago' : 'Sinal pendente'} · {money(a.signalInCents)}
+                {sig === 'paid' ? 'Sinal pago' : 'Sinal pendente'}{a.signalInCents === undefined ? '' : ` · ${money(a.signalInCents)}`}
               </Text>
             )
           }
@@ -123,7 +127,7 @@ export default function AppointmentDetail() {
               value={
                 <View style={{ alignItems: 'flex-start' }}>
                   <Text variant="label" style={{ color: colors.sage }}>
-                    {[showPrice ? money(a.paidInCents ?? a.priceInCents) : null, a.paymentMethod ? paymentMethodLabel[a.paymentMethod] : null].filter(Boolean).join(' · ') || 'Concluído'}
+                    {[showPrice ? money(a.paidInCents ?? price) : null, a.paymentMethod ? paymentMethodLabel[a.paymentMethod] : null].filter(Boolean).join(' · ') || 'Concluído'}
                   </Text>
                   {me.canEditFor(a.professionalId) ? <Button label={a.paymentMethod ? 'Corrigir' : 'Registrar forma de pagamento'} variant="link" size="sm" onPress={() => openPayment('edit')} /> : null}
                 </View>
@@ -177,8 +181,8 @@ export default function AppointmentDetail() {
             <Button
               label={payMode === 'complete' ? 'Concluir atendimento' : 'Salvar pagamento'}
               onPress={() => {
-                if (payMode === 'complete') setAppointmentStatus(a.id, 'completed', { payment: { paidInCents: paid, paymentMethod: method } });
-                else setPayment(a.id, { paidInCents: paid, paymentMethod: method });
+                if (payMode === 'complete') setAppointmentStatus(a.id, 'completed', { payment });
+                else setPayment(a.id, payment);
                 setPayMode(null);
               }}
             />
@@ -188,7 +192,7 @@ export default function AppointmentDetail() {
       >
         <View style={{ gap: 14, paddingHorizontal: 4 }}>
           {showPrice ? (
-          <Field label="Valor recebido no total" hint={a.signalInCents > 0 ? `Inclui o sinal de ${money(a.signalInCents)}. Preço do serviço: ${money(a.priceInCents)}.` : `Preço do serviço: ${money(a.priceInCents)}.`}>
+          <Field label="Valor recebido no total" hint={a.signalInCents ? `Inclui o sinal de ${money(a.signalInCents)}. Preço do serviço: ${money(price)}.` : `Preço do serviço: ${money(price)}.`}>
             <MoneyInput value={paid} onChange={setPaid} />
           </Field>
           ) : null}
@@ -206,7 +210,7 @@ export default function AppointmentDetail() {
           <View style={{ gap: 8 }}>
             <Button
               label="Pedir sinal"
-              disabled={!signal || signal > a.priceInCents}
+              disabled={!signal || signalTooHigh}
               onPress={() => {
                 setAppointmentStatus(a.id, 'signal_pending', { signalInCents: signal ?? 0 });
                 setSignal(null);
@@ -220,7 +224,7 @@ export default function AppointmentDetail() {
           <Field
             label="Valor do sinal"
             hint="Depois, mande a mensagem “Pedir o sinal” pelo WhatsApp."
-            error={signal && signal > a.priceInCents ? 'O sinal não pode ser maior que o valor do serviço.' : undefined}
+            error={signalTooHigh ? 'O sinal não pode ser maior que o valor do serviço.' : undefined}
           >
             <MoneyInput value={signal ?? 0} onChange={setSignal} />
           </Field>

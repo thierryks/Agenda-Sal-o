@@ -196,8 +196,10 @@ export interface Appointment {
   /** Inclui o tempo de preparo. */
   endAt: string;
   status: AppointmentStatus;
-  priceInCents: number;
-  signalInCents: number;
+  /** Vazio = escondido: quem está usando não pode ver este valor. Nunca trate como zero na tela. */
+  priceInCents?: number;
+  /** Vazio = escondido. Zero = sem sinal. */
+  signalInCents?: number;
   notes?: string;
   source: BookingSource;
   history: StatusChange[];

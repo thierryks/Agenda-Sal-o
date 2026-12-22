@@ -63,7 +63,7 @@ export default function Dashboard() {
       id: `s-${a.id}`,
       icon: 'dollar-sign' as IconName,
       title: `Sinal pendente · ${a.clientName}`,
-      description: `${money(a.signalInCents)} para ${a.serviceName} em ${when(a.startAt)}.`,
+      description: `${a.signalInCents === undefined ? '' : `${money(a.signalInCents)} para `}${a.serviceName} em ${when(a.startAt)}.`,
       onPress: () => openAppointment(a.id),
       example: false,
     })),
@@ -116,7 +116,7 @@ export default function Dashboard() {
           />
         </KpiRow>
         <KpiRow>
-          {money$ ? <Kpi label="Receita prevista hoje" icon="trending-up" value={money(s.expectedRevenueTodayInCents)} hint="Atendimentos ativos" /> : null}
+          {money$ ? <Kpi label="Receita prevista hoje" icon="trending-up" value={money(s.expectedRevenueTodayInCents)} hint={me.financeAccess === 'own' ? 'Seus atendimentos' : 'Atendimentos ativos'} /> : null}
           <Kpi
             label="Clientes para manutenção"
             icon="refresh-cw"
@@ -126,7 +126,7 @@ export default function Dashboard() {
           />
         </KpiRow>
         <KpiRow>
-          <Kpi label="Pagamentos pendentes" icon="alert-circle" value={s.pendingSignals.length} attention={s.pendingSignals.length > 0} hint={money$ ? `Sinais em aberto: ${money(s.pendingSignalsInCents)}` : 'Sinais em aberto'} />
+          <Kpi label="Pagamentos pendentes" icon="alert-circle" value={s.pendingSignals.length} attention={s.pendingSignals.length > 0} hint={money$ && s.pendingSignalsInCents !== undefined ? `Sinais em aberto: ${money(s.pendingSignalsInCents)}` : 'Sinais em aberto'} />
           {money$ ? <Kpi label="Recebido este mês" icon="dollar-sign" value={money(monthIncome)} hint={me.financeAccess === 'own' ? 'Seus atendimentos' : 'Abrir financeiro'} onPress={() => openScreen('/financeiro')} /> : null}
         </KpiRow>
       </View>

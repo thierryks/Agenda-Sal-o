@@ -95,7 +95,7 @@ export function AppointmentRow({ a, showDate, showProfessional }: { a: Appointme
       <View style={{ flex: 1, gap: 3 }}>
         <Text variant="label" numberOfLines={1}>{a.clientName}</Text>
         <Text variant="small" numberOfLines={1}>
-          {a.serviceName} · {duration(minutes)}{me.financeAccess !== 'none' ? ` · ${money(a.priceInCents)}` : ''}
+          {a.serviceName} · {duration(minutes)}{me.seesMoneyOf(a.professionalId) && a.priceInCents !== undefined ? ` · ${money(a.priceInCents)}` : ''}
         </Text>
         {showProfessional ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

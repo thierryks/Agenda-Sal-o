@@ -86,8 +86,9 @@ export interface AppointmentRow {
   end_at: string;
   status: AppointmentStatus;
   service_name: string;
-  price_cents: number;
-  signal_cents: number;
+  /** Nulo em visible_appointments = valor escondido de quem está usando. */
+  price_cents: number | null;
+  signal_cents: number | null;
   notes: string | null;
   source: BookingSource;
   paid_cents: number | null;
@@ -325,8 +326,8 @@ export const appointmentFromRow = (r: AppointmentRow): Appointment => ({
   startAt: r.start_at,
   endAt: r.end_at,
   status: r.status,
-  priceInCents: r.price_cents,
-  signalInCents: r.signal_cents,
+  priceInCents: orUndef(r.price_cents),
+  signalInCents: orUndef(r.signal_cents),
   notes: orUndef(r.notes),
   source: r.source,
   signalPaidAt: orUndef(r.signal_paid_at ?? null),
