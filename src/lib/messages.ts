@@ -50,6 +50,9 @@ function dayLabel(key: string): string {
 export function fillTemplate(template: string, a: Appointment, settings: Pick<StoreSettings, 'storeName' | 'pixKey'>, today = todayKey()): string {
   const key = dateKeyOf(a.startAt);
   const when = key === today ? 'hoje' : key === addDays(today, 1) ? 'amanhã' : `em ${dayLabel(key)}`;
+  // Quem não vê o financeiro manda a mensagem sem o valor, ou completa à mão.
+  const amount = (cents: number | undefined) => (cents === undefined ? '(valor)' : money(cents));
+  const paid = a.paidInCents ?? a.priceInCents;
   const values: Record<string, string> = {
     cliente: a.clientName.split(' ')[0] ?? a.clientName,
     servico: a.serviceName,
@@ -57,13 +60,13 @@ export function fillTemplate(template: string, a: Appointment, settings: Pick<St
     quando: when,
     hora: time(a.startAt),
     profissional: a.professionalName.split(' ')[0] ?? a.professionalName,
-    valor: money(a.priceInCents),
-    sinal: money(a.signalInCents),
-    pago: money(a.paidInCents ?? a.priceInCents),
+    valor: amount(a.priceInCents),
+    sinal: amount(a.signalInCents),
+    pago: amount(paid),
     pix: settings.pixKey?.trim() || '(chave Pix)',
     loja: settings.storeName,
   };
-  return template
+  return (paid === undefined ? template.replace(/ de \{pago\}/g, '') : template)
     .replace(/\{(\w+)\}/g, (m, k: string) => values[k] ?? m)
     .replace(/[ \t]+\n/g, '\n')
     .trim();

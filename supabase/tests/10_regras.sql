@@ -24,6 +24,21 @@ declare n int; begin execute cmd; get diagnostics n = row_count; return n; end $
 create function t.entra(quem text) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000000000' || quem)::text, false);
 $$;
+-- preço | sinal | recebido | forma | sinal pago em | pago em ("-" = escondido ou vazio).
+create function t.valores(apt text) returns text language sql as $$
+  select concat_ws('|', coalesce(price_cents::text, '-'), coalesce(signal_cents::text, '-'), coalesce(paid_cents::text, '-'), coalesce(payment_method::text, '-'),
+    case when signal_paid_at is null then '-' else 'sim' end, case when paid_at is null then '-' else 'sim' end)
+  from visible_appointments('10000000-0000-0000-0000-000000000001') where id = ('50000000-0000-0000-0000-0000000000' || apt)::uuid;
+$$;
+create function t.permite(agenda text, financeiro text) returns void language plpgsql security definer as $$
+begin update tenant_members set agenda_access = agenda, finance_access = financeiro where user_id = '00000000-0000-0000-0000-0000000000a2'; end $$;
+create function t.gravado(apt text) returns text language sql security definer as $$
+  select concat_ws('|', price_cents, signal_cents, coalesce(paid_cents::text, '-'), coalesce(payment_method::text, '-')) from appointments where id = ('50000000-0000-0000-0000-0000000000' || apt)::uuid;
+$$;
+-- Comando que marca um horário da Bia, com colunas e valores a mais.
+create function t.marca_bia(dia int, extra text, valores text) returns text language sql as $$
+  select 'insert into appointments (tenant_id, client_id, service_id, professional_id, start_at, end_at, service_name' || extra || $q$) values ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', '40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002', now() + interval '$q$ || dia || $q$ days', now() + interval '$q$ || dia || $q$ days 1 hour', 'Corte'$q$ || valores || ')';
+$$;
 grant execute on all functions in schema t to anon, authenticated;
 
 insert into auth.users (id, email, email_confirmed_at) values
@@ -87,7 +102,74 @@ select t.ok((select count(*) from clients) = 3, 'a dona libera todas as clientes
 \echo --- sinal
 select t.entra('a1');
 update appointments set status = 'signal_paid' where id = '50000000-0000-0000-0000-000000000001';
-select t.ok((select signal_paid_at is not null from appointments where id = '50000000-0000-0000-0000-000000000001'), 'guarda quando o sinal foi pago');
+select t.ok((select signal_paid_at is not null from visible_appointments('10000000-0000-0000-0000-000000000001') where id = '50000000-0000-0000-0000-000000000001'), 'guarda quando o sinal foi pago');
+
+\echo --- valores escondidos
+update appointments set status = 'completed', paid_cents = 9000, payment_method = 'pix', paid_at = now() where id = '50000000-0000-0000-0000-000000000001';
+select t.ok(t.valores('01') = '10000|3000|9000|pix|sim|sim', 'a dona vê todos os valores');
+select t.recusa('select ' || x || ' from appointments', 'permission denied', 'ninguém lê ' || x || ' direto da tabela') from unnest(array['price_cents', 'signal_cents', 'paid_cents', 'payment_method', 'paid_at', 'signal_paid_at', '*']) x;
+select t.recusa($$update appointments set notes = 'x' where price_cents > 1$$, 'permission denied', 'nem usa o valor como filtro');
+select t.entra('a2');
+select t.ok(t.valores('01') = '-|-|-|-|-|-', 'sem financeiro: não vê nenhum valor da colega');
+select t.ok(t.valores('02') = '-|0|-|-|-|-', 'sem financeiro: no próprio horário vê só o sinal');
+select t.ok((select count(*) from visible_appointments('10000000-0000-0000-0000-000000000001')) = (select count(id) from appointments), 'a leitura mostra os mesmos horários da agenda');
+select t.ok((select count(*) from appointments a join appointment_status_history h on h.appointment_id = a.id where a.id = '50000000-0000-0000-0000-000000000001') > 0, 'o histórico continua aparecendo');
+select t.ok((select count(*) from visible_appointments('10000000-0000-0000-0000-000000000001', now() + interval '1 day')) = 0, 'a leitura aceita só o que mudou');
+select t.permite('view_team', 'own');
+select t.ok(t.valores('01') = '-|-|-|-|-|-' and t.valores('02') = '10000|0|-|-|-|-', 'só o que atendeu: vê os próprios valores e não os da colega');
+select t.permite('view_team', 'all');
+select t.ok(t.valores('01') = '10000|3000|9000|pix|sim|sim', 'financeiro do salão: vê os valores de todas');
+select t.permite('own', 'none');
+select t.ok(t.valores('01') is null and t.valores('02') is not null, 'só a própria agenda: a leitura não mostra o horário da colega');
+select t.permite('edit_team', 'none');
+select t.ok(t.valores('01') = '-|3000|-|pix|sim|sim', 'quem marca para a equipe vê o sinal que precisa cobrar, não o preço');
+select t.entra('b1');
+select t.ok((select count(*) from visible_appointments('10000000-0000-0000-0000-000000000001')) = 0, 'outro salão não lê nada pela nova leitura');
+reset role;
+set role anon;
+select t.recusa($$select * from visible_appointments('10000000-0000-0000-0000-000000000001')$$, 'permission denied', 'visitante não usa a nova leitura');
+reset role;
+set role authenticated;
+
+\echo --- valores protegidos
+select t.entra('a2');
+select t.permite('view_team', 'none');
+select t.recusa(t.marca_bia(60, ', price_cents', ', 1'), 'preço do serviço', 'sem financeiro: não marca com outro preço');
+select t.recusa(t.marca_bia(61, ', price_cents, paid_cents', ', 10000, 1'), 'valor recebido', 'nem com outro valor recebido');
+select t.ok(t.linhas(t.marca_bia(62, ', id, price_cents, signal_cents, status', $$, '50000000-0000-0000-0000-000000000003', 10000, 2000, 'signal_pending'$$)) = 1, 'marca com o preço do serviço e pede sinal');
+select t.recusa($$update appointments set signal_cents = 0 where id = '50000000-0000-0000-0000-000000000002'; update appointments set signal_cents = 5 where id = '50000000-0000-0000-0000-000000000002'$$, 'sinal', 'não muda o sinal fora do pedido de sinal');
+update appointments set status = 'confirmed', signal_cents = 0 where id = '50000000-0000-0000-0000-000000000003';
+update appointments set status = 'signal_pending', signal_cents = 2500 where id = '50000000-0000-0000-0000-000000000003';
+select t.recusa($$update appointments set status = 'signal_pending', signal_cents = 10001 where id = '50000000-0000-0000-0000-000000000003'$$, '', 'o sinal não passa do preço');
+update appointments set status = 'signal_paid' where id = '50000000-0000-0000-0000-000000000003';
+select t.ok(t.gravado('03') = '10000|2500|-|-', 'dispensa, pede de novo e recebe o sinal');
+select t.recusa($$update appointments set signal_cents = 0 where id = '50000000-0000-0000-0000-000000000003'$$, 'sinal', 'não apaga o sinal pago');
+select t.recusa($$update appointments set status = 'signal_pending', signal_cents = 1 where id = '50000000-0000-0000-0000-000000000003'$$, 'sinal', 'nem voltando o status');
+select t.recusa($$update appointments set signal_paid_at = null where id = '50000000-0000-0000-0000-000000000003'$$, 'sinal', 'não apaga quando o sinal foi pago');
+update appointments set status = 'in_progress' where id = '50000000-0000-0000-0000-000000000003';
+select t.recusa($$update appointments set status = 'completed', paid_cents = 1, payment_method = 'pix', paid_at = now() where id = '50000000-0000-0000-0000-000000000003'$$, 'valor recebido', 'não conclui com outro valor');
+update appointments set status = 'completed', payment_method = 'dinheiro', paid_at = now() where id = '50000000-0000-0000-0000-000000000003';
+select t.ok(t.gravado('03') = '10000|2500|10000|dinheiro', 'conclui sem ver o valor: o banco registra o preço');
+update appointments set status = 'in_progress', paid_cents = null, payment_method = null, paid_at = null where id = '50000000-0000-0000-0000-000000000003';
+update appointments set status = 'completed', paid_cents = 10000, payment_method = 'pix', paid_at = now() where id = '50000000-0000-0000-0000-000000000003';
+select t.ok(t.gravado('03') = '10000|2500|10000|pix', 'o app publicado hoje continua concluindo e desfazendo');
+select t.entra('a1');
+update appointments set paid_cents = 8000 where id = '50000000-0000-0000-0000-000000000003';
+select t.entra('a2');
+select t.recusa($$update appointments set paid_cents = 1 where id = '50000000-0000-0000-0000-000000000003'$$, 'valor recebido', 'não muda o valor que a dona registrou');
+select t.recusa($$update appointments set paid_cents = null where id = '50000000-0000-0000-0000-000000000003'$$, 'valor recebido', 'nem apaga');
+update appointments set payment_method = 'credito', paid_at = now() where id = '50000000-0000-0000-0000-000000000003';
+select t.ok(t.gravado('03') = '10000|2500|8000|credito', 'mas corrige a forma de pagamento');
+select t.entra('a1');
+insert into services (id, tenant_id, name, category, duration_minutes, price_cents) values ('40000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'Tintura', 'cabelo', 60, 30000);
+select t.entra('a2');
+select t.recusa($$update appointments set service_id = '40000000-0000-0000-0000-000000000002' where id = '50000000-0000-0000-0000-000000000003'$$, 'serviço', 'não troca o serviço mantendo o preço antigo');
+select t.permite('edit_team', 'own');
+select t.recusa($$update appointments set professional_id = '30000000-0000-0000-0000-000000000002', start_at = now() + interval '70 days', end_at = now() + interval '70 days 1 hour' where id = '50000000-0000-0000-0000-000000000001'$$, 'profissional', 'não passa o horário da colega para si para ver o valor');
+select t.recusa($$update appointments set price_cents = 1 where id = '50000000-0000-0000-0000-000000000001'$$, 'mudar o preço', 'só o que atendeu: não muda o preço da colega');
+select t.ok(t.linhas($$update appointments set price_cents = 9500 where id = '50000000-0000-0000-0000-000000000003'$$) = 1, 'mas muda o do próprio atendimento');
+select t.permite('view_team', 'none');
+select t.entra('a1');
 
 \echo --- convites
 insert into tenant_invites (tenant_id, email, clients_access) values ('10000000-0000-0000-0000-000000000001', 'carla@x.com', 'all');
@@ -100,6 +182,40 @@ delete from tenant_members where user_id = '00000000-0000-0000-0000-0000000000a3
 insert into tenant_invites (tenant_id, email) values ('10000000-0000-0000-0000-000000000001', 'Carla@x.com');
 select t.entra('a3');
 select t.ok(accept_invite() is not null, 'quem saiu pode ser convidada de novo');
+
+\echo --- vagas do plano
+reset role;
+insert into auth.users (id, email, email_confirmed_at) values ('00000000-0000-0000-0000-0000000000c1', 'c1@x.com', now()), ('00000000-0000-0000-0000-0000000000c2', 'c2@x.com', now());
+select set_config('lm.plan_change', 'on', false);
+insert into tenants (id, name, plan, seats, paid_until) values ('10000000-0000-0000-0000-000000000003', 'Salão C', 'equipe', 2, now() + interval '30 days');
+select set_config('lm.plan_change', '', false);
+insert into tenant_members (tenant_id, user_id, role, agenda_access, finance_access) values ('10000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000b1', 'owner', 'edit_team', 'all');
+set role authenticated;
+select t.entra('b1');
+insert into tenant_invites (tenant_id, email, accepted_at) values ('10000000-0000-0000-0000-000000000003', 'c1@x.com', now());
+select t.ok((select accepted_at is null from tenant_invites where email = 'c1@x.com'), 'convite novo nunca nasce aceito');
+select t.recusa($$insert into tenant_invites (tenant_id, email, accepted_at) values ('10000000-0000-0000-0000-000000000003', 'c2@x.com', now())$$, 'não tem mais vagas', 'convite "já aceito" também conta na vaga');
+update tenant_invites set accepted_at = now() where email = 'c1@x.com';
+insert into tenant_invites (tenant_id, email) values ('10000000-0000-0000-0000-000000000003', 'c2@x.com');
+select t.recusa($$update tenant_invites set accepted_at = null where email = 'c1@x.com'$$, 'não tem mais vagas', 'não reabre convite sem vaga');
+select t.recusa($$update tenant_invites set email = 'Outra@x.com' where email = 'c2@x.com'$$, 'já tem acesso', 'trocar o e-mail confere quem já está na equipe');
+select t.ok(t.linhas($$update tenant_invites set email = 'C2@x.com', finance_access = 'own' where email = 'c2@x.com'$$) = 1 and (select count(*) from tenant_invites where email = 'c2@x.com') = 1, 'mudar a permissão do convite continua funcionando');
+reset role;
+-- Convites que já tinham passado do limite antes da correção (ou plano que diminuiu).
+alter table tenant_invites disable trigger tenant_invites_seats;
+update tenant_invites set accepted_at = null where email = 'c1@x.com';
+alter table tenant_invites enable trigger tenant_invites_seats;
+set role authenticated;
+select t.entra('c1');
+select t.ok(accept_invite() = '10000000-0000-0000-0000-000000000003', 'a primeira pessoa entra na última vaga');
+select t.entra('c2');
+select t.recusa('select accept_invite()', 'não tem mais vagas', 'a segunda não entra além do plano');
+reset role;
+select t.ok((select count(*) from tenant_members where tenant_id = '10000000-0000-0000-0000-000000000003') = 2, 'a equipe fica no tamanho do plano');
+select t.ok((select accepted_at is null from tenant_invites where email = 'c2@x.com'), 'o convite dela continua esperando');
+insert into tenant_invites (tenant_id, email, created_at) values ('10000000-0000-0000-0000-000000000002', 'c2@x.com', now() + interval '1 minute');
+set role authenticated;
+select t.ok(accept_invite() = '10000000-0000-0000-0000-000000000002', 'e um salão cheio não impede de entrar em outro');
 
 \echo --- versão dos dados
 select t.entra('a1');

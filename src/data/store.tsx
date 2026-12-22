@@ -148,7 +148,8 @@ export type ProfessionalInput = Omit<Professional, 'id' | 'tenantId'>;
 export type BlockInput = Omit<TimeBlock, 'id' | 'tenantId' | 'createdAt'>;
 export type ExpenseInput = Omit<Expense, 'id' | 'tenantId' | 'createdAt'>;
 export interface PaymentInput {
-  paidInCents: number;
+  /** Vazio = quem registra não vê o valor: o banco considera o preço. */
+  paidInCents?: number;
   paymentMethod: PaymentMethod;
 }
 export interface MemberAccess {
@@ -229,6 +230,8 @@ export interface Me {
   financeAccess: FinanceAccess;
   /** Pode mexer em agendamentos desta profissional? */
   canEditFor(professionalId: string): boolean;
+  /** Pode ver o preço e o valor recebido dos atendimentos desta profissional? */
+  seesMoneyOf(professionalId: string): boolean;
   /** Nome de quem está usando (vazio na demonstração). */
   name?: string;
 }
@@ -985,16 +988,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const now = new Date().toISOString();
       const after: Appointment = { ...a, status, updatedAt: now, history: [...(a.history ?? []), { at: now, from: a.status, to: status }] };
       if (status === 'signal_pending') {
-        const signal = Math.round(extra?.signalInCents ?? a.signalInCents);
+        const signal = Math.round(extra?.signalInCents ?? a.signalInCents ?? 0);
         if (signal <= 0) throw new ValidationError('Informe o valor do sinal.');
-        if (signal > a.priceInCents) throw new ValidationError('O sinal não pode ser maior que o valor do serviço.');
+        // Sem ver o preço, quem confere é o banco.
+        if (a.priceInCents !== undefined && signal > a.priceInCents) throw new ValidationError('O sinal não pode ser maior que o valor do serviço.');
         after.signalInCents = signal;
       }
       // "Confirmar sem sinal": deixa de cobrar.
       if (a.status === 'signal_pending' && status === 'confirmed') after.signalInCents = 0;
       if (status === 'signal_paid') after.signalPaidAt = a.signalPaidAt ?? now;
       if (status === 'completed' && extra?.payment) {
-        after.paidInCents = Math.max(0, Math.round(extra.payment.paidInCents));
+        const paid = extra.payment.paidInCents;
+        if (paid !== undefined) after.paidInCents = Math.max(0, Math.round(paid));
         after.paymentMethod = extra.payment.paymentMethod;
         after.paidAt = now;
       }
@@ -1011,11 +1016,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const setPayment = useCallback(
     (id: string, payment: PaymentInput) => {
-      if (!Number.isInteger(payment.paidInCents) || payment.paidInCents < 0) throw new ValidationError('Valor inválido.');
+      const paid = payment.paidInCents;
+      if (paid !== undefined && (!Number.isInteger(paid) || paid < 0)) throw new ValidationError('Valor inválido.');
       const a = dbRef.current.appointments.find((x) => x.id === id && x.tenantId === tenantId);
       if (!a || a.status !== 'completed') return;
       const now = new Date().toISOString();
-      replaceAppointment(a, { ...a, paidInCents: payment.paidInCents, paymentMethod: payment.paymentMethod, paidAt: now, updatedAt: now });
+      replaceAppointment(a, { ...a, paidInCents: paid ?? a.paidInCents, paymentMethod: payment.paymentMethod, paidAt: now, updatedAt: now });
     },
     [tenantId, replaceAppointment],
   );
@@ -1235,11 +1241,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
     // Conta on-line sem acesso encontrado (tirada da equipe ou dados ainda carregando):
     // vê o mínimo, nunca os menus da dona.
     if (session?.mode === 'cloud' && !session.needsStore && !mine) {
-      return { isOwner: false, professionalId: undefined, agendaAccess: 'own', financeAccess: 'none', canEditFor: () => false, name: session.userName };
+      return { isOwner: false, professionalId: undefined, agendaAccess: 'own', financeAccess: 'none', canEditFor: () => false, seesMoneyOf: () => false, name: session.userName };
     }
     // Na demonstração, quem usa é a dona.
     if (!mine || mine.role === 'owner') {
-      return { isOwner: true, professionalId: mine?.professionalId, agendaAccess: 'edit_team', financeAccess: 'all', canEditFor: () => true, name: mine?.name };
+      return { isOwner: true, professionalId: mine?.professionalId, agendaAccess: 'edit_team', financeAccess: 'all', canEditFor: () => true, seesMoneyOf: () => true, name: mine?.name };
     }
     return {
       isOwner: false,
@@ -1247,6 +1253,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       agendaAccess: mine.agendaAccess,
       financeAccess: mine.financeAccess,
       canEditFor: (pid: string) => pid === mine.professionalId || mine.agendaAccess === 'edit_team',
+      seesMoneyOf: (pid: string) => mine.financeAccess === 'all' || (mine.financeAccess === 'own' && pid === mine.professionalId),
       name: mine.name,
     };
   }, [members, session]);

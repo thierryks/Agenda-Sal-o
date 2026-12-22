@@ -20,6 +20,8 @@ O app hoje guarda tudo no próprio aparelho. Esta pasta já deixa pronto o banco
 - `supabase/migrations/20261217090000_revisao_seguranca_2.sql`: segunda revisão de segurança. Só a dona cria e muda serviços e preços, visitante sem login só chama as funções do link, e o link aceita no máximo 10 marcações por hora e 40 por dia em cada salão. Rode por último.
 - `supabase/migrations/20261222000000_ia_uso.sql`: limite diário da inteligência artificial (por salão e no total). Rode depois da `20261219000000_revisao_seguranca_3.sql`.
 - `supabase/migrations/20261223000000_correcoes_revisao.sql`: correções da revisão geral. Cada profissional vê só as clientes que atende (a dona pode liberar todas), limite do link por conexão, fuso horário do salão, data do sinal, novas categorias de serviço e a versão dos dados, que mantém os aparelhos em dia. Rode antes de publicar a versão do app que usa ela.
+- `supabase/migrations/20261223010000_valores_e_vagas.sql`: quem não vê o financeiro deixa de receber os valores (o app lê a agenda pela função `visible_appointments`), não marca com outro preço e não muda o que já foi recebido. Convites não passam mais das vagas do plano. Rode depois da `20261223000000`.
+- `supabase/migrations/20261223020000_fecha_leitura_dos_valores.sql`: fecha a leitura direta dos valores na tabela. **Só rode depois de publicar o app novo** (veja abaixo).
 - `supabase/functions/gerar-legenda`: função que escreve a legenda dos posts com o Groq (veja "Legenda dos posts com IA").
 
 O esquema foi testado num Postgres 16. A migração e o seed rodam sem erro. Um horário sobreposto é recusado. Quem é de outra loja não vê nada, e o histórico de status é gravado sozinho.
@@ -48,6 +50,22 @@ O esquema foi testado num Postgres 16. A migração e o seed rodam sem erro. Um 
 - **Só a dona muda certas coisas:** as configurações e a equipe. Apagar cliente ou serviço também é só com a dona, e o app desativa em vez de apagar.
 - **Logo:** o arquivo vai no bucket público `logos`, no caminho `<id da loja>/logo.jpg`. Só a dona pode enviar ou trocar.
 - **Nova loja:** a função `create_tenant(nome_da_loja, nome_da_dona)` cria a loja, as configurações e a profissional, e coloca a pessoa como dona.
+
+## Como publicar a correção dos valores e das vagas
+
+A ordem importa. Não use `supabase db push` aqui: ele rodaria as duas migrações de uma vez.
+
+1. No **SQL Editor**, rode `20261223010000_valores_e_vagas.sql`. O app que está no ar continua funcionando.
+2. Publique o app novo. Se houver app instalado no celular (Android ou iPhone), ele também precisa ser atualizado.
+3. Entre no app como dona e confira se a agenda e o financeiro abrem com os valores.
+4. No **SQL Editor**, rode `20261223020000_fecha_leitura_dos_valores.sql`. Até aqui, uma pessoa da equipe ainda consegue ler os valores chamando a API direto.
+5. Abra o app de novo e confira a agenda. Quem ainda estiver com a versão antiga aberta precisa recarregar a página.
+
+Se algo der errado no passo 4, `grant select on appointments to authenticated;` volta como estava antes dele.
+
+O que cada permissão mostra: "Não vê o financeiro" não recebe preço nem valor recebido. Nos horários em que a pessoa pode mexer, ela vê o sinal e a forma de pagamento, porque é ela quem cobra e registra. A tabela de preços dos serviços continua visível para toda a equipe.
+
+Coluna nova em `appointments` precisa de `grant select (coluna) on appointments to authenticated`. Se for valor em dinheiro, não libere a coluna: esconda em `visible_appointments`.
 
 ## Como subir
 
