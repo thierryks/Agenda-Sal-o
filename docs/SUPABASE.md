@@ -110,6 +110,22 @@ O plano, as vagas e a validade só mudam por código: o banco recusa qualquer ou
 
 O bloqueio por vencimento é feito pelo app. Os dados de um salão vencido continuam protegidos pelas regras de cada loja, mas não são apagados.
 
+## Chat de suporte com IA
+
+Em **Mais › Ajuda e suporte** o salão tira dúvidas. O app tenta responder nesta ordem, para gastar o mínimo:
+
+1. **Resposta pronta**, na hora e de graça, com os textos de `supabase/functions/suporte/ajuda.ts`. Ao mudar uma tela do app, confira esses textos.
+2. **IA (Groq)**, só quando nenhuma resposta pronta serve: 10 perguntas por salão por dia e 90 no total. Vai para a IA só a pergunta, a última troca de mensagens e os assuntos parecidos, nunca os dados do salão.
+3. **WhatsApp do suporte**, com o número da aba **Configurações** do painel. Pagamento e código vão direto para lá.
+
+Para ligar a IA:
+
+1. Rode a migração `20261222000000_ia_uso.sql` (limite por dia, usada também pelas legendas dos posts).
+2. Crie a chave em https://console.groq.com/keys e guarde em **Edge Functions › Secrets** com o nome `GROQ_API_KEY`. Nunca coloque a chave no código.
+3. Publique a função: `supabase functions deploy suporte`.
+
+Sem esses passos, as respostas prontas e o WhatsApp funcionam normalmente.
+
 ## Próximos passos
 
 - Sincronizar em tempo real entre aparelhos (Supabase Realtime) em vez de só ao abrir e ao salvar.
