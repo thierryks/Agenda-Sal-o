@@ -18,6 +18,8 @@ O app hoje guarda tudo no próprio aparelho. Esta pasta já deixa pronto o banco
 - `supabase/migrations/20261217070000_config_e_teste_gratis.sql`: aba Configurações do painel (preços dos planos, seu contato e como pagar) e teste grátis sem código, por um tempo que você escolhe. Rode depois da 060000.
 - `supabase/migrations/20261217080000_agendamento_pelo_link.sql`: link de agendamento de cada salão. A cliente abre o link (sem login), vê só serviços e horários livres e marca; o horário cai na agenda. Rode depois da 070000.
 - `supabase/migrations/20261217090000_revisao_seguranca_2.sql`: segunda revisão de segurança. Só a dona cria e muda serviços e preços, visitante sem login só chama as funções do link, e o link aceita no máximo 10 marcações por hora e 40 por dia em cada salão. Rode por último.
+- `supabase/migrations/20261222000000_ia_uso.sql`: limite diário da inteligência artificial (por salão e no total). Rode depois da `20261219000000_revisao_seguranca_3.sql`.
+- `supabase/functions/gerar-legenda`: função que escreve a legenda dos posts com o Groq (veja "Legenda dos posts com IA").
 
 O esquema foi testado num Postgres 16. A migração e o seed rodam sem erro. Um horário sobreposto é recusado. Quem é de outra loja não vê nada, e o histórico de status é gravado sozinho.
 
@@ -109,6 +111,19 @@ Não há pagamento dentro do app. A cliente paga por fora (Pix, transferência) 
 O plano, as vagas e a validade só mudam por código: o banco recusa qualquer outra alteração. Os preços de referência mostrados no app ficam em `src/lib/plans.ts`.
 
 O bloqueio por vencimento é feito pelo app. Os dados de um salão vencido continuam protegidos pelas regras de cada loja, mas não são apagados.
+
+## Legenda dos posts com IA (Groq)
+
+A tela *Mais › Posts para Instagram* monta a imagem no próprio aparelho. As fotos não vão para o servidor. Só o botão **Gerar com IA** usa a internet: ele chama a função `gerar-legenda`, que guarda a chave do Groq longe do app.
+
+1. Crie a chave em https://console.groq.com/keys (o plano grátis não pede cartão).
+2. No Supabase, em *Edge Functions › Secrets*, crie o segredo `GROQ_API_KEY` com essa chave. Não coloque a chave no código nem no GitHub.
+3. Publique a função: `npx supabase functions deploy gerar-legenda`.
+
+- **Modelo:** `openai/gpt-oss-120b`. Para trocar, crie o segredo `GROQ_MODEL_LEGENDA` com o nome de outro modelo do Groq da mesma família.
+- **Limites por dia:** 10 legendas por salão e 90 somando todos, porque o plano grátis do Groq aceita perto de 100 pedidos por dia. Se mudar de plano no Groq, altere a função `ai_limits` no banco.
+- **Privacidade:** vão para o Groq só o nome do salão e os textos do post. O nome da aniversariante é trocado por `[NOME]` antes de sair do app.
+- Sem a chave, ou quando o limite acaba, a tela continua funcionando com uma legenda pronta que a dona pode editar.
 
 ## Chat de suporte com IA
 

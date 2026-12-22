@@ -110,23 +110,51 @@ export interface ThemeOptions {
   textScale: number;
 }
 
-/** Monta as cores do app a partir das preferências (paleta, cores próprias, modo escuro). */
-export function applyTheme(o: ThemeOptions) {
+type PaletteOptions = Pick<ThemeOptions, 'paletteId' | 'customPrimary' | 'customAccent' | 'customText'>;
+
+/** As cores do salão no modo claro. Também é a paleta dos posts, que não mudam com o modo escuro. */
+export function lightPalette(o: PaletteOptions): Palette {
   const base = (palettes[o.paletteId as PaletteId] ?? palettes.dourado).palette;
   const primary = o.customPrimary && isHexColor(o.customPrimary) ? o.customPrimary.toLowerCase() : base.brown;
   const accent = o.customAccent && isHexColor(o.customAccent) ? o.customAccent.toLowerCase() : base.gold;
+  const ink = o.customText && isHexColor(o.customText) ? o.customText.toLowerCase() : base.ink;
+  return {
+    ...base,
+    brown: primary,
+    brownDeep: shade(primary, -0.25),
+    gold: accent,
+    goldInk: o.customAccent && isHexColor(o.customAccent) ? shade(accent, -0.45) : base.goldInk,
+    ink,
+    muted: o.customText && isHexColor(o.customText) ? mix(ink, base.background, 0.4) : base.muted,
+  };
+}
+
+function luminance(hex: string): number {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (c: number) => {
+    const x = c / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * f((n >> 16) & 255) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255);
+}
+
+/** Primeira cor da lista que dá para ler sobre o fundo; se nenhuma der, branco ou quase preto. */
+export function readableOn(bg: string, preferred: string[], min = 3): string {
+  const l = luminance(bg);
+  const ratio = (c: string) => {
+    const x = luminance(c);
+    return (Math.max(l, x) + 0.05) / (Math.min(l, x) + 0.05);
+  };
+  return preferred.find((c) => ratio(c) >= min) ?? (ratio('#ffffff') >= ratio('#1f1a17') ? '#ffffff' : '#1f1a17');
+}
+
+/** Monta as cores do app a partir das preferências (paleta, cores próprias, modo escuro). */
+export function applyTheme(o: ThemeOptions) {
+  const base = (palettes[o.paletteId as PaletteId] ?? palettes.dourado).palette;
+  const { brown: primary, gold: accent } = lightPalette(o);
   ui.scale = Math.min(1.25, Math.max(0.85, o.textScale || 1));
   if (!o.dark) {
-    const ink = o.customText && isHexColor(o.customText) ? o.customText.toLowerCase() : base.ink;
-    Object.assign(colors, base, lightStatus, {
-      isDark: false,
-      brown: primary,
-      brownDeep: shade(primary, -0.25),
-      gold: accent,
-      goldInk: o.customAccent && isHexColor(o.customAccent) ? shade(accent, -0.45) : base.goldInk,
-      ink,
-      muted: o.customText && isHexColor(o.customText) ? mix(ink, base.background, 0.4) : base.muted,
-    });
+    Object.assign(colors, lightPalette(o), lightStatus, { isDark: false });
     return;
   }
   // Modo escuro: fundo quase preto puxado para a cor da paleta; a cor principal fica clara.

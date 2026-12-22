@@ -7,10 +7,11 @@ import { useDb } from '@/data/store';
 import { colors } from '@/lib/theme';
 import { openScreen } from '@/lib/nav';
 
-const tools: { label: string; icon: IconName; description: string; href: '/financeiro' | '/relatorios' | '/lembretes' | '/bloqueios' | '/configuracoes/equipe' | '/configuracoes/agenda' }[] = [
+const tools: { label: string; icon: IconName; description: string; href: '/financeiro' | '/relatorios' | '/lembretes' | '/posts' | '/bloqueios' | '/configuracoes/equipe' | '/configuracoes/agenda' }[] = [
   { label: 'Financeiro', icon: 'dollar-sign', description: 'Entradas, despesas, sinais e formas de pagamento.', href: '/financeiro' },
   { label: 'Relatórios', icon: 'bar-chart-2', description: 'Atendimentos por período, serviços mais feitos, faltas e cancelamentos.', href: '/relatorios' },
   { label: 'Lembretes no WhatsApp', icon: 'message-circle', description: 'Mande lembrete, confirmação e sinal para as clientes de amanhã ou de hoje.', href: '/lembretes' },
+  { label: 'Posts para Instagram', icon: 'instagram', description: 'Crie posts com o logo e as cores do seu salão.', href: '/posts' },
   { label: 'Bloquear horário', icon: 'slash', description: 'Horário fixo de almoço, folga, curso ou imprevisto.', href: '/bloqueios' },
   { label: 'Equipe', icon: 'users', description: 'Profissionais, especialidades e modo individual.', href: '/configuracoes/equipe' },
   { label: 'Horário do studio', icon: 'clock', description: 'Abertura, fechamento, dias e regras da agenda.', href: '/configuracoes/agenda' },
@@ -18,7 +19,7 @@ const tools: { label: string; icon: IconName; description: string; href: '/finan
 
 export default function MoreScreen() {
   const { settings, signOut, cloud, session, refresh, me } = useDb();
-  const shownTools = tools.filter((t) => (t.href === '/financeiro' || t.href === '/relatorios' ? me.financeAccess !== 'none' : t.href.startsWith('/configuracoes') ? me.isOwner : true));
+  const shownTools = tools.filter((t) => (t.href === '/financeiro' || t.href === '/relatorios' ? me.financeAccess !== 'none' : t.href.startsWith('/configuracoes') || t.href === '/posts' ? me.isOwner : true));
   const [refreshing, setRefreshing] = useState(false);
   return (
     <TabScreen>
