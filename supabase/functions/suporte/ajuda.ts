@@ -129,6 +129,15 @@ export const HELP_TOPICS: HelpTopic[] = [
     match: [['lembrete'], ['lembrar', 'cliente'], ['mensagem', 'automatic']],
   },
   {
+    id: 'posts',
+    question: 'Criar post para o Instagram',
+    steps: ['Abra Mais › Posts para Instagram, escolha o que quer divulgar e toque em Criar post.', 'Escolha o modelo, feed ou story, a foto e os textos, e toque em Continuar.', 'Revise a legenda e toque em Compartilhar no Instagram ou Baixar imagem. O app não publica sozinho.'],
+    href: '/posts',
+    screen: 'Posts para Instagram',
+    ownerOnly: true,
+    match: [['post'], ['legenda'], ['story'], ['stories'], ['criar', 'post'], ['divulg', 'instagram']],
+  },
+  {
     id: 'mensagens',
     question: 'Mudar textos e chave Pix',
     steps: ['Abra Configurações › Mensagens de WhatsApp.', 'Mude os textos e a sua chave Pix.', 'Toque em Salvar mensagens.'],
