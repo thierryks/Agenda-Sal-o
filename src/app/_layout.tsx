@@ -132,6 +132,7 @@ function RootStack() {
           <Stack.Screen name="posts/index" dangerouslySingular options={{ title: 'Posts para Instagram' }} />
           <Stack.Screen name="posts/editar" dangerouslySingular options={{ title: 'Editar post' }} />
           <Stack.Screen name="posts/legenda" dangerouslySingular options={{ title: 'Legenda e envio' }} />
+          <Stack.Screen name="ajuda" dangerouslySingular options={{ title: 'Ajuda e suporte' }} />
           <Stack.Screen name="configuracoes/mensagens" dangerouslySingular options={{ title: 'Mensagens de WhatsApp' }} />
           <Stack.Screen name="configuracoes/agendamento-online" dangerouslySingular options={{ title: 'Agendamento pelo link' }} />
           <Stack.Screen name="configuracoes/privacidade" dangerouslySingular options={{ title: 'Privacidade e termos' }} />

@@ -4,7 +4,7 @@
 // Quem já aceitou a versão anterior vê a tela de aceite de novo no próximo acesso.
 
 export const TERMS_VERSION = '2026-12-18';
-export const PRIVACY_VERSION = '2026-12-18';
+export const PRIVACY_VERSION = '2026-12-22';
 
 /** Quem responde pelo app (vem do painel do administrador). Campos vazios usam textos genéricos. */
 export interface LegalInfo {
@@ -225,6 +225,7 @@ export function privacyPolicy(info: LegalInfo): LegalDoc {
           'Só com quem é necessário para o app funcionar, sob contrato e com obrigação de proteger os dados:',
           '• Supabase (banco de dados, login e arquivos) e Render (hospedagem do site);',
           '• o provedor de e-mail usado para mandar confirmações, senhas e convites;',
+          '• Groq (inteligência artificial), só quando você usa a IA: recebe a pergunta escrita no chat de suporte ou as informações do post para sugerir a legenda. Não enviamos os cadastros das clientes, a agenda nem o financeiro. Não escreva dados pessoais de clientes nesses campos;',
           '• autoridades públicas, quando a lei ou uma ordem judicial exigir.',
           'As mensagens de WhatsApp são abertas pelo próprio usuário no aplicativo WhatsApp do celular. O app não envia essas mensagens por conta própria e não tem acesso às conversas.',
           'Dentro do salão, cada profissional vê só o que a dona liberou nas permissões.',
@@ -233,7 +234,7 @@ export function privacyPolicy(info: LegalInfo): LegalDoc {
       {
         title: '5. Transferência internacional',
         body: [
-          'Alguns fornecedores, como os de hospedagem e banco de dados, podem guardar dados em servidores fora do Brasil. Nesses casos, a transferência segue o art. 33 da LGPD e as regras da ANPD, com fornecedores que adotam cláusulas contratuais e garantias de proteção compatíveis com a lei brasileira.',
+          'Alguns fornecedores, como os de hospedagem, banco de dados e inteligência artificial, podem guardar dados em servidores fora do Brasil. Nesses casos, a transferência segue o art. 33 da LGPD e as regras da ANPD, com fornecedores que adotam cláusulas contratuais e garantias de proteção compatíveis com a lei brasileira.',
         ],
       },
       {
