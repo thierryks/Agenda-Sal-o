@@ -54,6 +54,22 @@ export default function MoreScreen() {
         ))}
       </View>
 
+      <View style={{ gap: 10 }}>
+        <Text variant="heading">Precisa de ajuda?</Text>
+        <Pressable onPress={() => openScreen('/ajuda')} accessibilityRole="button" accessibilityLabel="Ajuda e suporte" style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+          <Card style={{ flexDirection: 'row', gap: 12, alignItems: 'center', padding: 14 }}>
+            <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.sand, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="help-circle" color={colors.goldInk} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text variant="label">Ajuda e suporte</Text>
+              <Text variant="caption">Tire dúvidas na hora ou fale com a gente no WhatsApp.</Text>
+            </View>
+            <Icon name="chevron-right" />
+          </Card>
+        </Pressable>
+      </View>
+
       {cloud ? (
         <View style={{ gap: 10 }}>
           <Text variant="heading">Conta on-line</Text>

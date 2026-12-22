@@ -129,6 +129,7 @@ function RootStack() {
           <Stack.Screen name="financeiro/despesa/[id]" dangerouslySingular={(_n, params) => String(params.id ?? "")} options={{ title: 'Despesa', presentation: 'modal' }} />
           <Stack.Screen name="relatorios" dangerouslySingular options={{ title: 'Relatórios' }} />
           <Stack.Screen name="lembretes" dangerouslySingular options={{ title: 'Lembretes no WhatsApp' }} />
+          <Stack.Screen name="ajuda" dangerouslySingular options={{ title: 'Ajuda e suporte' }} />
           <Stack.Screen name="configuracoes/mensagens" dangerouslySingular options={{ title: 'Mensagens de WhatsApp' }} />
           <Stack.Screen name="configuracoes/agendamento-online" dangerouslySingular options={{ title: 'Agendamento pelo link' }} />
           <Stack.Screen name="configuracoes/privacidade" dangerouslySingular options={{ title: 'Privacidade e termos' }} />
