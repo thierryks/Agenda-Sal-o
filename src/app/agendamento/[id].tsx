@@ -21,6 +21,7 @@ export default function AppointmentDetail() {
   const [confirm, setConfirm] = useState<AppointmentStatus | null>(null);
   // Folha de pagamento: 'complete' ao concluir, 'edit' para corrigir depois.
   const [payMode, setPayMode] = useState<'complete' | 'edit' | null>(null);
+  const [signal, setSignal] = useState<number | null>(null);
   const [paid, setPaid] = useState(0);
   const [method, setMethod] = useState<PaymentMethod>('pix');
 
@@ -33,9 +34,12 @@ export default function AppointmentDetail() {
   }
 
   const sig = signalState(a);
+  const showPrice = me.financeAccess !== 'none';
   const next = nextStatuses[a.status];
-  const primary = next.filter((s) => !DESTRUCTIVE.has(s));
-  const secondary = next.filter((s) => DESTRUCTIVE.has(s));
+  const isDestructive = (s: AppointmentStatus) => DESTRUCTIVE.has(s) || a.status === 'completed';
+  const primary = next.filter((s) => !isDestructive(s));
+  const secondary = next.filter(isDestructive);
+  const labelFor = (s: AppointmentStatus) => (a.status === 'completed' ? 'Desfazer conclusão' : a.status === 'signal_pending' && s === 'confirmed' ? 'Confirmar sem sinal' : (statusActionLabel[s] ?? statusMeta[s].label));
 
   const openPayment = (mode: 'complete' | 'edit') => {
     setPaid(a.paidInCents ?? a.priceInCents);
@@ -44,9 +48,11 @@ export default function AppointmentDetail() {
   };
   const act = (s: AppointmentStatus) => {
     if (s === 'completed') openPayment('complete');
+    else if (s === 'signal_pending') setSignal(a.signalInCents);
     else setAppointmentStatus(a.id, s);
   };
-  const actDestructive = (s: AppointmentStatus) => (settings.confirmDestructive ? setConfirm(s) : setAppointmentStatus(a.id, s));
+  // Desfazer a conclusão apaga o pagamento registrado: sempre pergunta.
+  const actDestructive = (s: AppointmentStatus) => (settings.confirmDestructive || a.status === 'completed' ? setConfirm(s) : setAppointmentStatus(a.id, s));
 
   return (
     <Screen padBottom={48}>
@@ -71,12 +77,12 @@ export default function AppointmentDetail() {
         <Card style={{ gap: 10 }}>
           <Text variant="heading">Atualizar atendimento</Text>
           {primary.map((s) => (
-            <Button key={s} label={statusActionLabel[s] ?? statusMeta[s].label} onPress={() => act(s)} variant={s === primary[0] ? 'primary' : 'secondary'} />
+            <Button key={s} label={labelFor(s)} onPress={() => act(s)} variant={s === primary[0] ? 'primary' : 'secondary'} />
           ))}
           {secondary.length > 0 ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
               {secondary.map((s) => (
-                <Button key={s} label={statusActionLabel[s] ?? statusMeta[s].label} size="sm" variant="ghost" onPress={() => actDestructive(s)} />
+                <Button key={s} label={labelFor(s)} size="sm" variant="ghost" onPress={() => actDestructive(s)} />
               ))}
             </View>
           ) : null}
@@ -91,8 +97,12 @@ export default function AppointmentDetail() {
       <Card>
         <InfoRow label="Profissional" value={a.professionalName} />
         <Divider />
-        <InfoRow label="Valor" value={money(a.priceInCents)} />
-        <Divider />
+        {showPrice ? (
+          <>
+            <InfoRow label="Valor" value={money(a.priceInCents)} />
+            <Divider />
+          </>
+        ) : null}
         <InfoRow
           label="Sinal"
           value={
@@ -113,8 +123,7 @@ export default function AppointmentDetail() {
               value={
                 <View style={{ alignItems: 'flex-start' }}>
                   <Text variant="label" style={{ color: colors.sage }}>
-                    {money(a.paidInCents ?? a.priceInCents)}
-                    {a.paymentMethod ? ` · ${paymentMethodLabel[a.paymentMethod]}` : ''}
+                    {[showPrice ? money(a.paidInCents ?? a.priceInCents) : null, a.paymentMethod ? paymentMethodLabel[a.paymentMethod] : null].filter(Boolean).join(' · ') || 'Concluído'}
                   </Text>
                   {me.canEditFor(a.professionalId) ? <Button label={a.paymentMethod ? 'Corrigir' : 'Registrar forma de pagamento'} variant="link" size="sm" onPress={() => openPayment('edit')} /> : null}
                 </View>
@@ -168,7 +177,7 @@ export default function AppointmentDetail() {
             <Button
               label={payMode === 'complete' ? 'Concluir atendimento' : 'Salvar pagamento'}
               onPress={() => {
-                if (payMode === 'complete') setAppointmentStatus(a.id, 'completed', { paidInCents: paid, paymentMethod: method });
+                if (payMode === 'complete') setAppointmentStatus(a.id, 'completed', { payment: { paidInCents: paid, paymentMethod: method } });
                 else setPayment(a.id, { paidInCents: paid, paymentMethod: method });
                 setPayMode(null);
               }}
@@ -178,19 +187,50 @@ export default function AppointmentDetail() {
         }
       >
         <View style={{ gap: 14, paddingHorizontal: 4 }}>
+          {showPrice ? (
           <Field label="Valor recebido no total" hint={a.signalInCents > 0 ? `Inclui o sinal de ${money(a.signalInCents)}. Preço do serviço: ${money(a.priceInCents)}.` : `Preço do serviço: ${money(a.priceInCents)}.`}>
             <MoneyInput value={paid} onChange={setPaid} />
           </Field>
+          ) : null}
           <Field label="Forma de pagamento">
             <ChipGroup wrap options={(Object.keys(paymentMethodLabel) as PaymentMethod[]).map((k) => ({ value: k, label: paymentMethodLabel[k] }))} value={method} onChange={setMethod} />
           </Field>
         </View>
       </Sheet>
 
+      <Sheet
+        visible={signal !== null}
+        onClose={() => setSignal(null)}
+        title="Pedir sinal"
+        footer={
+          <View style={{ gap: 8 }}>
+            <Button
+              label="Pedir sinal"
+              disabled={!signal || signal > a.priceInCents}
+              onPress={() => {
+                setAppointmentStatus(a.id, 'signal_pending', { signalInCents: signal ?? 0 });
+                setSignal(null);
+              }}
+            />
+            <Button label="Voltar" variant="secondary" onPress={() => setSignal(null)} />
+          </View>
+        }
+      >
+        <View style={{ paddingHorizontal: 4 }}>
+          <Field
+            label="Valor do sinal"
+            hint="Depois, mande a mensagem “Pedir o sinal” pelo WhatsApp."
+            error={signal && signal > a.priceInCents ? 'O sinal não pode ser maior que o valor do serviço.' : undefined}
+          >
+            <MoneyInput value={signal ?? 0} onChange={setSignal} />
+          </Field>
+        </View>
+      </Sheet>
+
       <ConfirmDialog
         visible={confirm !== null}
-        title={confirm ? `${statusActionLabel[confirm] ?? statusMeta[confirm].label}?` : ''}
-        description={confirm ? `${statusMeta[confirm].description} Essa mudança fica registrada no histórico e não pode ser desfeita por aqui.` : ''}
+        title={confirm ? `${labelFor(confirm)}?` : ''}
+        description={confirm && a.status === 'completed' ? 'O horário volta para “Em atendimento” e o pagamento registrado sai do financeiro.' : confirm ? `${statusMeta[confirm].description} Essa mudança fica registrada no histórico e não pode ser desfeita por aqui.` : ''}
         confirmLabel="Confirmar"
         danger
         onCancel={() => setConfirm(null)}

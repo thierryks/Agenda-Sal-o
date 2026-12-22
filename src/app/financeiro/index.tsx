@@ -51,7 +51,7 @@ export default function FinanceScreen() {
           </StatRow>
         ) : null}
         <StatRow>
-          <Stat label="Ticket médio" value={money(f.averageTicket)} hint="Por atendimento concluído" />
+          <Stat label="Ticket médio" value={money(f.averageTicket)} hint="Por atendimento, com o sinal" />
           <Stat label="Concluídos" value={String(f.completedCount)} hint="No período" />
         </StatRow>
       </View>
@@ -118,7 +118,7 @@ export default function FinanceScreen() {
       </View>
 
       <Text variant="caption">
-        Entradas: atendimentos concluídos (valor registrado ao concluir) e sinais já pagos de horários que ainda vão acontecer.
+        O sinal entra no dia em que foi pago. Ao concluir o atendimento, entra só o restante. Se a cliente falta ou cancela, o sinal continua como recebido; se o studio cancela ou o horário é remarcado, ele sai da conta.
       </Text>
     </Screen>
   );

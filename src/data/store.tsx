@@ -8,10 +8,10 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { dateKeyOf, newId } from '@/lib/format';
 import { EMPTY_LEGAL_INFO, PRIVACY_VERSION, TERMS_VERSION, type LegalInfo } from '@/lib/legal';
 import { PLAN_PRICES } from '@/lib/plans';
-import { endAtFor, expandRecurring, findBlockConflicts, findConflicts, nextStatuses, sortByStart, timeToMinutes } from '@/lib/rules';
-import type { ActivationCode, AdminTenant, AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, DbState, Expense, FinanceAccess, Invite, AppConfig, Member, PaymentMethod, PlanEvent, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
+import { endAtFor, expandRecurring, findBlockConflicts, findConflicts, nextStatuses, occupiesSchedule, sortByStart, timeToMinutes } from '@/lib/rules';
+import type { ActivationCode, AdminTenant, AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, ClientsAccess, DbState, Expense, FinanceAccess, Invite, AppConfig, Member, PaymentMethod, PlanEvent, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
 import { createSeed, DB_VERSION, defaultSettings, emptyDb, TENANT_ID } from './seed';
-import { supabase } from './supabase/client';
+import { AUTH_STORAGE_KEY, retryLoginNow, supabase } from './supabase/client';
 import * as remote from './supabase/remote';
 
 const DB_KEY = 'lmbeauty:db';
@@ -20,6 +20,14 @@ const SESSION_KEY = 'lmbeauty:session';
 const LEGACY_AUTH_KEY = 'lmbeauty:auth';
 /** Última cópia dos dados da conta on-line, para abrir rápido e sem internet. */
 const CLOUD_KEY = 'lmbeauty:cloud-cache';
+/** Último salão aberto por conta (quem trabalha em mais de um). */
+const LAST_TENANT_KEY = 'lmbeauty:last-tenant';
+/** Até quando os horários marcados pelo link já foram avisados, por salão. */
+const BOOKINGS_SEEN_KEY = 'lmbeauty:bookings-seen';
+/** De quanto em quanto tempo o app confere se algo mudou em outro aparelho. */
+const POLL_MS = 45_000;
+/** Quanto esperar as gravações pendentes antes de sair da conta. */
+const FLUSH_MS = 5_000;
 
 // Demonstração aberta pelo painel do administrador (dados fictícios, só na memória).
 export const DEMO_LOGIN = { phone: '5521900000000', userName: 'Ana Souza' };
@@ -68,6 +76,9 @@ function blocksAround(d: DbState, startAt: string, endAt: string): TimeBlock[] {
   return [...d.blocks, ...expandRecurring(d.recurringBlocks, dateKeyOf(startAt), dateKeyOf(endAt))];
 }
 
+const OFFLINE_RE = /fetch|network|abort|timed? ?out|load failed/i;
+const OFFLINE_MESSAGE = 'Sem conexão com o servidor. Confira a internet.';
+
 /** Traduz as mensagens do Supabase para algo que a pessoa entenda. */
 export function friendlyError(err: unknown, fallback = 'Não foi possível concluir agora. Tente de novo.'): string {
   if (err instanceof ValidationError || err instanceof remote.RemoteError) {
@@ -80,11 +91,32 @@ export function friendlyError(err: unknown, fallback = 'Não foi possível concl
     if (/rate limit|too many|security purposes/i.test(m)) return 'Muitas tentativas seguidas. Espere um minuto e tente de novo.';
     if (/not authorized|error sending .*email/i.test(m)) return 'O servidor não conseguiu mandar o e-mail para este endereço. Peça para o administrador ligar um envio de e-mail próprio (SMTP) no Supabase.';
     if (/Password should be|weak/i.test(m)) return 'Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.';
-    if (/fetch|network/i.test(m)) return 'Sem conexão com o servidor. Confira a internet.';
+    if (OFFLINE_RE.test(m)) return OFFLINE_MESSAGE;
+    if (/row-level security|permission denied/i.test(m)) return 'Você não tem permissão para fazer isto, ou o plano do salão venceu.';
+    if (/duplicate key/i.test(m)) return 'Isto já está cadastrado.';
+    if (/foreign key/i.test(m)) return 'Um dos dados usados aqui não existe mais. Confira e tente de novo.';
+    if (/violates check constraint|invalid input|value too long/i.test(m)) return 'Algum valor preenchido não é aceito. Confira e tente de novo.';
+    if (/JWT|session.*(missing|not found)/i.test(m)) return 'Seu login venceu. Saia e entre de novo.';
     return m;
   }
-  if (err instanceof Error && /fetch|network/i.test(err.message)) return 'Sem conexão com o servidor. Confira a internet.';
+  if (err instanceof Error && OFFLINE_RE.test(err.message)) return OFFLINE_MESSAGE;
   return fallback;
+}
+
+/**
+ * O login ainda está guardado? Se `getSession` não devolve a sessão mas ele continua aqui, é só falta de
+ * internet (ou outra aba renovando). Quando o login acaba de verdade, o Supabase apaga o que estava guardado.
+ */
+async function loginStored(): Promise<boolean> {
+  return !!(await AsyncStorage.getItem(AUTH_STORAGE_KEY).catch(() => null));
+}
+
+/** Sem login válido o Supabase trataria a pessoa como visitante, e pareceria que ela perdeu o acesso. */
+async function requireLogin() {
+  const { data } = await supabase.auth.getSession();
+  if (data.session) return;
+  if (await loginStored()) throw new remote.RemoteError('network');
+  throw new remote.RemoteError('Seu login venceu. Saia e entre de novo.');
 }
 
 /** O salão não aparece mais para a conta: foi tirada da equipe ou o salão foi apagado. */
@@ -118,6 +150,11 @@ export type ExpenseInput = Omit<Expense, 'id' | 'tenantId' | 'createdAt'>;
 export interface PaymentInput {
   paidInCents: number;
   paymentMethod: PaymentMethod;
+}
+export interface MemberAccess {
+  agendaAccess: AgendaAccess;
+  financeAccess: FinanceAccess;
+  clientsAccess: ClientsAccess;
 }
 
 /** Atualiza dados salvos de versões anteriores sem perder o que a usuária criou. */
@@ -164,6 +201,11 @@ function confirmRedirectUrl(): string {
 function recoveryRedirectUrl(): string {
   if (Platform.OS === 'web' && typeof window !== 'undefined') return `${window.location.origin}/nova-senha`;
   return Linking.createURL('nova-senha');
+}
+
+/** A página foi aberta pelo link de "Esqueci minha senha"? */
+function isRecoveryUrl(url: string | null | undefined): boolean {
+  return !!url && /(^|\/)nova-senha([/?#]|$)/.test(url);
 }
 
 /** Lê os parâmetros do link (depois do # ou do ?). */
@@ -250,9 +292,9 @@ interface DbContextValue {
     events(tenantId: string): Promise<PlanEvent[]>;
     saveConfig(c: AppConfig): Promise<void>;
   };
-  inviteMember(input: { email: string; professionalId?: string; agendaAccess: AgendaAccess; financeAccess: FinanceAccess }): Invite;
+  inviteMember(input: { email: string; professionalId?: string } & MemberAccess): Invite;
   cancelInvite(id: string): void;
-  setMemberAccess(userId: string, access: { agendaAccess: AgendaAccess; financeAccess: FinanceAccess }): void;
+  setMemberAccess(userId: string, access: MemberAccess): void;
   removeMember(userId: string): void;
   /** Profissionais que aparecem nas abas da agenda (o que a pessoa pode ver). */
   visibleProfessionals: Professional[];
@@ -260,12 +302,24 @@ interface DbContextValue {
   financeAppointments: Appointment[];
   /** Manda o e-mail com o link para criar uma nova senha. */
   requestPasswordReset(email: string): Promise<void>;
+  /** Aberto pelo link de nova senha: o app fica nessa tela até a pessoa salvar ou desistir. */
+  recovering: boolean;
+  /** Desiste de trocar a senha e volta para como estava. */
+  cancelRecovery(): Promise<void>;
   /** Abre a sessão a partir do link do e-mail (tela "nova senha"). */
   startRecoveryFromUrl(url: string): Promise<string>;
   /** Grava a nova senha depois de abrir o link e entra na conta. */
   finishRecovery(newPassword: string): Promise<void>;
   confirmPasswordReset(email: string, code: string, newPassword: string): Promise<void>;
-  /** Último erro ao salvar no servidor (os dados são recarregados do servidor). */
+  /** Conta aberta, mas o salão ainda não foi baixado neste aparelho (ex.: abriu sem internet). */
+  waitingData: boolean;
+  /** Salões em que a pessoa tem acesso. */
+  tenants: remote.MyTenant[];
+  switchTenant(id: string): Promise<void>;
+  /** Aviso que não é erro (ex.: entrou na equipe de outro salão). */
+  notice: string | null;
+  clearNotice(): void;
+  /** Último erro ao salvar no servidor (a mudança que falhou é desfeita na tela). */
   syncError: string | null;
   clearSyncError(): void;
   /** Baixa de novo tudo do servidor. */
@@ -278,8 +332,8 @@ interface DbContextValue {
   removeRecurringBlock(id: string): void;
   checkAvailability(input: { serviceId: string; professionalId: string; startAt: string; ignoreId?: string }): { endAt: string; conflicts: Appointment[]; blocks: TimeBlock[] } | null;
   createAppointment(input: NewAppointmentInput): Appointment;
-  /** Muda o status. Ao concluir, pode registrar quanto e como a cliente pagou. */
-  setAppointmentStatus(id: string, status: AppointmentStatus, payment?: PaymentInput): void;
+  /** Muda o status. Ao concluir, registra quanto e como a cliente pagou; ao pedir sinal, o valor dele. */
+  setAppointmentStatus(id: string, status: AppointmentStatus, extra?: { payment?: PaymentInput; signalInCents?: number }): void;
   setPayment(id: string, payment: PaymentInput): void;
   addBlock(input: BlockInput): TimeBlock;
   removeBlock(id: string): void;
@@ -348,6 +402,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // Hora usada para ver se o plano venceu: atualiza ao entrar e ao baixar os dados de novo.
   const [planNow, setPlanNow] = useState(() => Date.now());
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [tenants, setTenants] = useState<remote.MyTenant[]>([]);
+  const [recovering, setRecovering] = useState(() => Platform.OS === 'web' && typeof window !== 'undefined' && isRecoveryUrl(window.location.pathname));
   const [appConfig, setAppConfig] = useState<AppConfig>(DEFAULT_APP_CONFIG);
   const [trialAvailable, setTrialAvailable] = useState(false);
   const [legalAccepted, setLegalAccepted] = useState<remote.LegalAcceptance | null | undefined>(undefined);
@@ -368,63 +425,37 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const cloudRef = useRef<{ userId: string; tenantId: string } | null>(null);
   /** Chamado quando a pessoa perdeu o acesso ao salão (definido mais abaixo). */
   const lostAccessRef = useRef<() => Promise<void>>(async () => {});
+  /** O que veio do servidor na última vez (base para baixar só o que mudou). */
+  const serverRef = useRef<DbState | null>(null);
+  /** Último estado que o servidor confirmou: é para onde a tela volta se uma gravação falhar sem internet. */
+  const confirmedRef = useRef<DbState | null>(null);
+  /** Resumo dos dados na última vez que baixou. null = precisa baixar de novo. */
+  const versionRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const rawSession = await AsyncStorage.getItem(SESSION_KEY);
-        const saved: Session | null = rawSession ? JSON.parse(rawSession) : null;
-        if (saved?.mode === 'cloud') {
-          // Abre com a última cópia e atualiza do servidor logo em seguida.
-          const { data } = await supabase.auth.getSession();
-          if (!data.session) {
-            await AsyncStorage.removeItem(SESSION_KEY);
-          } else {
-            const cached = await AsyncStorage.getItem(CLOUD_KEY);
-            const migrated = cached ? migrate(JSON.parse(cached)) : null;
-            if (migrated && migrated.tenants[0]?.id === saved.tenantId) setDb(migrated);
-            if (!saved.needsStore) cloudRef.current = { userId: saved.userId ?? data.session.user.id, tenantId: saved.tenantId };
-            setSession(saved);
-            loadConfig();
-            loadLegal();
-            if (saved.needsStore) remote.trialAvailable().then(setTrialAvailable).catch(() => {});
-            if (!saved.needsStore) {
-              remote
-                .loadTenant(saved.tenantId, data.session.user.id, DB_VERSION)
-                .then((fresh) => {
-                  dbRef.current = fresh;
-                  setDb(fresh);
-                })
-                .catch((err) => {
-                  if (isLostAccess(err)) lostAccessRef.current().catch(() => {});
-                  else setSyncError(`Não deu para atualizar do servidor. ${friendlyError(err)}`);
-                });
-            }
-          }
-        } else if (saved) {
-          // A demonstração saiu do app: quem estava nela volta para o login.
-          await AsyncStorage.multiRemove([SESSION_KEY, DB_KEY]);
-        }
-      } catch {
-        // Dados corrompidos: começa pelo login.
-      } finally {
-        loaded.current = true;
-        setReady(true);
-      }
-    })();
-  }, [loadConfig, loadLegal]);
+  const apply = useCallback((next: DbState) => {
+    dbRef.current = next;
+    setDb(next);
+  }, []);
+  /** Troca de conta ou de salão: esquece o que veio do servidor antes. */
+  const forgetServer = useCallback(() => {
+    serverRef.current = null;
+    confirmedRef.current = null;
+    versionRef.current = null;
+  }, []);
 
   // Grava no aparelho com um pequeno atraso, para não travar a tela a cada toque.
-  // A demonstração e a conta on-line ficam em lugares separados.
-  // A demonstração aberta pelo painel fica só na memória.
-  const storeKey = session?.mode === 'cloud' ? (session.needsStore ? null : CLOUD_KEY) : session && !session.demoFromAdmin ? DB_KEY : null;
+  // A demonstração aberta pelo painel fica só na memória. Da conta on-line, só o que o servidor já
+  // confirmou: ao abrir sem internet, a pessoa não vê como salvo algo que não foi.
+  const pendingRef = useRef(0);
+  const persist = useCallback(() => {
+    if (!cloudRef.current || pendingRef.current > 0 || !dbRef.current.tenants.length) return;
+    AsyncStorage.setItem(CLOUD_KEY, JSON.stringify(dbRef.current)).catch(() => {});
+  }, []);
   useEffect(() => {
-    if (!loaded.current || !storeKey) return;
-    const t = setTimeout(() => {
-      AsyncStorage.setItem(storeKey, JSON.stringify(db)).catch(() => {});
-    }, 400);
+    if (!loaded.current || !cloud) return;
+    const t = setTimeout(persist, 400);
     return () => clearTimeout(t);
-  }, [db, storeKey]);
+  }, [db, cloud, persist]);
 
   const tenantId = session?.tenantId ?? TENANT_ID;
 
@@ -443,41 +474,117 @@ export function DataProvider({ children }: { children: ReactNode }) {
     };
   }, [db, tenantId]);
 
-  /**
-   * A pessoa perdeu o acesso ao salão (foi tirada da equipe, ou o salão foi apagado):
-   * apaga a cópia guardada no aparelho e procura de novo um salão para a conta.
-   */
-
-  const refresh = useCallback(async () => {
-    const c = cloudRef.current;
-    if (!c) return;
-    try {
-      const fresh = await remote.loadTenant(c.tenantId, c.userId, DB_VERSION);
-      dbRef.current = fresh;
-      setDb(fresh);
-      setPlanNow(Date.now());
-    } catch (err) {
-      if (isLostAccess(err)) {
-        await lostAccessRef.current();
-        return;
-      }
-      throw err;
-    }
-  }, []);
-
-  /** Na conta on-line, grava no servidor sem travar a tela. Se falhar, avisa e recarrega do servidor. */
-  // Uma gravação por vez, na ordem em que a pessoa fez (ex.: cadastrar a profissional antes do convite dela).
+  // Gravações: uma por vez, na ordem em que a pessoa fez (ex.: cadastrar a profissional antes do convite dela).
   const queueRef = useRef<Promise<unknown>>(Promise.resolve());
+  /** Conta as gravações, para saber se entrou uma nova enquanto os dados eram baixados. */
+  const pushCountRef = useRef(0);
+  const batchErrorRef = useRef<unknown>(null);
+  const loadCountRef = useRef(0);
+
+  /**
+   * Baixa os dados do servidor e troca os da tela. Espera as gravações pendentes e, se a pessoa mexer
+   * em algo no meio do caminho, baixa de novo, para nunca desfazer o que ela acabou de fazer.
+   */
+  const load = useCallback(
+    async (full: boolean) => {
+      const c = cloudRef.current;
+      if (!c) return;
+      versionRef.current = null;
+      const mine = ++loadCountRef.current;
+      try {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          await queueRef.current;
+          await requireLogin();
+          const before = pushCountRef.current;
+          // A versão vem antes dos dados: se algo mudar no meio, a próxima conferência baixa de novo.
+          const version = await remote.tenantVersion(c.tenantId).catch(() => undefined);
+          const fresh = await remote.loadTenant(c.tenantId, c.userId, DB_VERSION, full ? null : serverRef.current);
+          // Trocou de conta, ou outra atualização mais nova já começou.
+          if (cloudRef.current !== c || loadCountRef.current !== mine) return;
+          if (pushCountRef.current !== before) continue;
+          serverRef.current = fresh;
+          confirmedRef.current = fresh;
+          versionRef.current = version ?? null;
+          apply(fresh);
+          setPlanNow(Date.now());
+          return;
+        }
+      } catch (err) {
+        if (cloudRef.current !== c) return;
+        if (isLostAccess(err)) {
+          await lostAccessRef.current();
+          return;
+        }
+        throw err;
+      }
+    },
+    [apply],
+  );
+  const refresh = useCallback(() => {
+    retryLoginNow();
+    return load(true);
+  }, [load]);
+
+  /** Alguma gravação falhou: volta a tela para o que está mesmo no servidor. */
+  const recover = useCallback(
+    async (err: unknown) => {
+      setSyncError(`Sua última alteração não foi salva e foi desfeita. ${friendlyError(err)}`);
+      const c = cloudRef.current;
+      try {
+        await load(true);
+      } catch {
+        // Sem internet: volta para a última cópia confirmada e tenta baixar de novo na próxima conferência.
+        if (cloudRef.current === c && pendingRef.current === 0 && confirmedRef.current) apply(confirmedRef.current);
+      }
+    },
+    [load, apply],
+  );
+
+  /** Na conta on-line, grava no servidor sem travar a tela. Se falhar, avisa e desfaz na tela. */
   const push = useCallback(
     (task: () => Promise<unknown>) => {
-      if (!cloudRef.current) return;
-      queueRef.current = queueRef.current.then(task).catch((err) => {
-        setSyncError(`Não foi possível salvar no servidor. ${friendlyError(err)}`);
-        refresh().catch(() => {});
-      });
+      const c = cloudRef.current;
+      if (!c) return;
+      pushCountRef.current += 1;
+      pendingRef.current += 1;
+      queueRef.current = queueRef.current
+        .then(async () => {
+          // Saiu da conta ou trocou de salão antes de gravar.
+          if (cloudRef.current !== c) return;
+          await requireLogin();
+          await task();
+        })
+        .catch((err) => {
+          batchErrorRef.current ??= err;
+        })
+        .then(() => {
+          pendingRef.current -= 1;
+          if (pendingRef.current > 0) return;
+          const err = batchErrorRef.current;
+          batchErrorRef.current = null;
+          if (cloudRef.current !== c) return;
+          if (err) recover(err).catch(() => {});
+          else {
+            confirmedRef.current = dbRef.current;
+            persist();
+          }
+        });
     },
-    [refresh],
+    [recover, persist],
   );
+
+  // Fechar a página com algo ainda sendo salvo: o navegador pergunta antes.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const warn = (e: BeforeUnloadEvent) => {
+      if (pendingRef.current > 0) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
+
+  /** Espera as gravações pendentes por alguns segundos (ao sair ou trocar de salão). */
+  const flush = useCallback(() => Promise.race([queueRef.current, new Promise((r) => setTimeout(r, FLUSH_MS))]), []);
 
   /** Depois do login no Supabase: acha a loja e baixa os dados. */
   const finishCloudLoginRef = useRef<(user: { id: string; email?: string; user_metadata?: { full_name?: string } }) => Promise<void>>(async () => {});
@@ -487,21 +594,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
    * (clientes, telefones, alergias, financeiro). Assim ninguém vê nada depois de sair.
    */
   const clearLocal = useCallback(async () => {
-    const empty = emptyDb();
-    dbRef.current = empty;
-    setDb(empty);
-    await AsyncStorage.multiRemove([SESSION_KEY, CLOUD_KEY, DB_KEY, LEGACY_AUTH_KEY]).catch(() => {});
+    apply(emptyDb());
+    forgetServer();
+    // O login também: sem internet, o Supabase não consegue avisar o servidor e deixaria o acesso guardado.
+    await AsyncStorage.multiRemove([SESSION_KEY, CLOUD_KEY, DB_KEY, LEGACY_AUTH_KEY, AUTH_STORAGE_KEY]).catch(() => {});
     setSyncError(null);
+    setNotice(null);
+    setTenants([]);
     setLegalAccepted(undefined);
     setSession(null);
-  }, []);
+  }, [apply, forgetServer]);
 
   const signOut = useCallback(async () => {
     if (session?.demoFromAdmin) {
       // Sai da demonstração e volta para a conta do administrador.
-      const empty = emptyDb();
-      dbRef.current = empty;
-      setDb(empty);
+      apply(emptyDb());
       const { data } = await supabase.auth.getUser();
       if (data.user) {
         await finishCloudLoginRef.current(data.user);
@@ -509,52 +616,182 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
     }
     if (cloudRef.current || session?.mode === 'cloud') {
+      await flush();
       cloudRef.current = null;
-      await supabase.auth.signOut().catch(() => {});
+      // Só neste aparelho. Para desconectar todos existe "Sair de todos os aparelhos".
+      // Sem internet a resposta pode demorar: não segura a pessoa, o login sai do aparelho logo abaixo.
+      await Promise.race([supabase.auth.signOut({ scope: 'local' }).catch(() => {}), new Promise((r) => setTimeout(r, FLUSH_MS))]);
     }
     await clearLocal();
-  }, [session?.mode, session?.demoFromAdmin, clearLocal]);
+  }, [session?.mode, session?.demoFromAdmin, clearLocal, apply, flush]);
 
   const signOutEverywhere = useCallback(async () => {
+    await flush();
     if (session?.mode === 'cloud') authCheck(await supabase.auth.signOut({ scope: 'global' }));
     cloudRef.current = null;
     await clearLocal();
-  }, [session?.mode, clearLocal]);
+  }, [session?.mode, clearLocal, flush]);
 
-  const finishCloudLogin = useCallback(async (user: { id: string; email?: string; user_metadata?: { full_name?: string } }) => {
+  const finishCloudLogin = useCallback(async (user: { id: string; email?: string; user_metadata?: { full_name?: string } }, wantedTenant?: string, joined?: string) => {
     const userName = user.user_metadata?.full_name || user.email || 'Minha conta';
-    const [tid, isAdmin] = await Promise.all([remote.myTenantId(user.id), remote.isAdmin(), loadLegal()]);
+    // O convite vem primeiro: quem já tem um salão também pode ser chamada para a equipe de outro.
+    const invited = joined ?? (await remote.acceptInvite());
+    const [mine, isAdmin, last] = await Promise.all([remote.myTenants(user.id), remote.isAdmin(), AsyncStorage.getItem(`${LAST_TENANT_KEY}:${user.id}`).catch(() => null), loadLegal()]);
     loadConfig();
+    setTenants(mine);
+    const tid = [invited, wantedTenant, last].find((id) => id && mine.some((t) => t.id === id)) ?? mine[0]?.id;
     if (!tid) {
       setTrialAvailable(await remote.trialAvailable());
       const s: Session = { mode: 'cloud', userId: user.id, email: user.email, userName, tenantId: '', needsStore: true, isAdmin };
       await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s));
+      setRecovering(false);
       setSession(s);
       return;
     }
+    const version = await remote.tenantVersion(tid).catch(() => undefined);
     const fresh = await remote.loadTenant(tid, user.id, DB_VERSION);
     cloudRef.current = { userId: user.id, tenantId: tid };
-    dbRef.current = fresh;
-    setDb(fresh);
+    serverRef.current = fresh;
+    confirmedRef.current = fresh;
+    versionRef.current = version ?? null;
+    apply(fresh);
     const s: Session = { mode: 'cloud', userId: user.id, email: user.email, userName, tenantId: tid, isAdmin };
-    await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s));
+    await AsyncStorage.multiSet([[SESSION_KEY, JSON.stringify(s)], [`${LAST_TENANT_KEY}:${user.id}`, tid]]);
     setSyncError(null);
+    setNotice(invited === tid && mine.length > 1 ? `Você entrou na equipe de ${fresh.tenants[0]?.name}. Para voltar ao outro salão, use Mais › Trocar de salão.` : null);
     setPlanNow(Date.now());
+    setRecovering(false);
     setSession(s);
-  }, [loadConfig, loadLegal]);
+  }, [loadConfig, loadLegal, apply]);
+
+  const switchTenant = useCallback(
+    async (id: string) => {
+      const { data } = authCheck(await supabase.auth.getUser());
+      if (!data.user) throw new ValidationError('Entre de novo na sua conta.');
+      await flush();
+      await finishCloudLogin(data.user, id);
+    },
+    [finishCloudLogin, flush],
+  );
+
   useLayoutEffect(() => {
     finishCloudLoginRef.current = finishCloudLogin;
+    // Foi tirada da equipe, ou o salão foi apagado: apaga a cópia do aparelho e procura outro salão da conta.
     lostAccessRef.current = async () => {
       cloudRef.current = null;
-      const empty = emptyDb();
-      dbRef.current = empty;
-      setDb(empty);
+      forgetServer();
+      apply(emptyDb());
       await AsyncStorage.removeItem(CLOUD_KEY).catch(() => {});
       const { data } = await supabase.auth.getUser();
       if (data.user) await finishCloudLogin(data.user);
       else await clearLocal();
     };
-  }, [finishCloudLogin, clearLocal]);
+  }, [finishCloudLogin, clearLocal, apply, forgetServer]);
+
+  /** Abre o app: mostra a última cópia guardada na hora e atualiza do servidor logo em seguida. */
+  const boot = useCallback(async () => {
+    let saved: Session | null = null;
+    try {
+      const [rawSession, login] = await Promise.all([AsyncStorage.getItem(SESSION_KEY), AsyncStorage.getItem(AUTH_STORAGE_KEY)]);
+      saved = rawSession ? JSON.parse(rawSession) : null;
+      if (saved && (saved.mode !== 'cloud' || !login)) {
+        // Sem login guardado (ou da demonstração antiga, que saiu do app): volta para a tela de entrar.
+        await clearLocal();
+        saved = null;
+      }
+      if (saved && !saved.needsStore) {
+        const cached = await AsyncStorage.getItem(CLOUD_KEY);
+        const migrated = cached ? migrate(JSON.parse(cached)) : null;
+        if (migrated && migrated.tenants[0]?.id === saved.tenantId) {
+          confirmedRef.current = migrated;
+          apply(migrated);
+        }
+        if (saved.userId) cloudRef.current = { userId: saved.userId, tenantId: saved.tenantId };
+      }
+      if (saved) setSession(saved);
+    } catch {
+      // Dados corrompidos: começa pelo login.
+      saved = null;
+    } finally {
+      loaded.current = true;
+      setReady(true);
+    }
+    if (!saved) return;
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) {
+      // Só sai da conta se o login acabou de verdade. Sem internet, segue com a cópia guardada.
+      if (await loginStored()) setSyncError('Sem internet. Mostrando a última cópia guardada neste aparelho.');
+      else {
+        cloudRef.current = null;
+        await clearLocal();
+      }
+      return;
+    }
+    const user = data.session.user;
+    if (saved.userId && saved.userId !== user.id) {
+      // Sobrou o login de um link de nova senha que não foi concluído: é outra conta.
+      cloudRef.current = null;
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      await clearLocal();
+      return;
+    }
+    cloudRef.current ??= saved.needsStore ? null : { userId: user.id, tenantId: saved.tenantId };
+    loadConfig();
+    loadLegal();
+    if (saved.needsStore) {
+      remote.trialAvailable().then(setTrialAvailable).catch(() => {});
+      return;
+    }
+    remote.myTenants(user.id).then(setTenants).catch(() => {});
+    try {
+      await load(true);
+      // Convite feito enquanto a pessoa já estava com a conta aberta.
+      const invited = await remote.acceptInvite();
+      if (invited && cloudRef.current && invited !== cloudRef.current.tenantId) await finishCloudLogin(user, undefined, invited);
+    } catch (err) {
+      setSyncError(`Não deu para atualizar do servidor. Mostrando a última cópia. ${friendlyError(err)}`);
+    }
+  }, [apply, clearLocal, finishCloudLogin, load, loadConfig, loadLegal]);
+
+  // Aberto pelo link de nova senha: não entra na conta que estava aberta neste aparelho.
+  const recoveringRef = useRef(recovering);
+  const booted = useRef(false);
+  useEffect(() => {
+    if (booted.current) return;
+    booted.current = true;
+    (async () => {
+      const initial = Platform.OS === 'web' ? null : await Linking.getInitialURL().catch(() => null);
+      if (recoveringRef.current || isRecoveryUrl(initial)) {
+        setRecovering(true);
+        loaded.current = true;
+        setReady(true);
+        return;
+      }
+      await boot();
+    })();
+  }, [boot]);
+  // No celular, o link pode chegar com o app já aberto.
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      if (isRecoveryUrl(url)) setRecovering(true);
+    });
+    return () => sub.remove();
+  }, []);
+
+  /** O link abriu uma sessão nova por cima da que estava no aparelho? (ao desistir, ela não pode ficar) */
+  const recoveryOpenedRef = useRef(false);
+  const cancelRecovery = useCallback(async () => {
+    if (recoveryOpenedRef.current) {
+      recoveryOpenedRef.current = false;
+      cloudRef.current = null;
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      await clearLocal();
+    } else if (!session) {
+      await boot();
+    }
+    setRecovering(false);
+  }, [boot, clearLocal, session]);
 
   // Login encerrado fora do app (senha trocada em outro aparelho, "sair de todos"):
   // apaga os dados do aparelho e volta para a tela de entrar.
@@ -571,12 +808,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const openDemo = useCallback(() => {
     cloudRef.current = null;
     const fresh = createSeed();
-    dbRef.current = fresh;
-    setDb(fresh);
+    apply(fresh);
     setSyncError(null);
     // Não grava a sessão: ao recarregar a página, volta para a conta.
     setSession({ userName: DEMO_LOGIN.userName, tenantId: TENANT_ID, mode: 'demo', demoFromAdmin: true });
-  }, []);
+  }, [apply]);
 
   const signInEmail = useCallback(
     async (email: string, password: string) => {
@@ -631,10 +867,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (params.error_description || params.error) throw new ValidationError(params.error_description || params.error || 'Link inválido.');
     if (params.code) {
       const { data } = authCheck(await supabase.auth.exchangeCodeForSession(params.code));
+      recoveryOpenedRef.current = true;
+      cloudRef.current = null;
       return data.user?.email ?? '';
     }
     if (!params.access_token || !params.refresh_token) throw new ValidationError('Este link não é válido ou já foi usado. Peça um novo em “Esqueci minha senha”.');
     const { data } = authCheck(await supabase.auth.setSession({ access_token: params.access_token, refresh_token: params.refresh_token }));
+    recoveryOpenedRef.current = true;
+    cloudRef.current = null;
     return data.user?.email ?? '';
   }, []);
 
@@ -721,33 +961,50 @@ export function DataProvider({ children }: { children: ReactNode }) {
         updatedAt: now,
       };
       const next = { ...d, appointments: [...d.appointments, apt] };
-      dbRef.current = next;
-      setDb(next);
+      apply(next);
       push(() => remote.saveAppointment(apt));
       return apt;
     },
-    [tenantId, push],
+    [tenantId, push, apply],
   );
 
   /** Troca um agendamento na memória e no servidor. */
   const replaceAppointment = useCallback(
-    (updated: Appointment) => {
+    (before: Appointment, after: Appointment) => {
       const d = dbRef.current;
-      const next = { ...d, appointments: d.appointments.map((a) => (a.id === updated.id ? updated : a)) };
-      dbRef.current = next;
-      setDb(next);
-      push(() => remote.updateAppointment(updated));
+      apply({ ...d, appointments: d.appointments.map((a) => (a.id === after.id ? after : a)) });
+      push(() => remote.updateAppointment(before, after));
     },
-    [push],
+    [push, apply],
   );
 
-  const setAppointmentStatus = useCallback(
-    (id: string, status: AppointmentStatus, payment?: PaymentInput) => {
+  const setAppointmentStatus: DbContextValue['setAppointmentStatus'] = useCallback(
+    (id, status, extra) => {
       const a = dbRef.current.appointments.find((x) => x.id === id && x.tenantId === tenantId);
       if (!a || !nextStatuses[a.status].includes(status)) return;
       const now = new Date().toISOString();
-      const paid = status === 'completed' && payment ? { paidInCents: Math.max(0, Math.round(payment.paidInCents)), paymentMethod: payment.paymentMethod, paidAt: now } : {};
-      replaceAppointment({ ...a, ...paid, status, updatedAt: now, history: [...(a.history ?? []), { at: now, from: a.status, to: status }] });
+      const after: Appointment = { ...a, status, updatedAt: now, history: [...(a.history ?? []), { at: now, from: a.status, to: status }] };
+      if (status === 'signal_pending') {
+        const signal = Math.round(extra?.signalInCents ?? a.signalInCents);
+        if (signal <= 0) throw new ValidationError('Informe o valor do sinal.');
+        if (signal > a.priceInCents) throw new ValidationError('O sinal não pode ser maior que o valor do serviço.');
+        after.signalInCents = signal;
+      }
+      // "Confirmar sem sinal": deixa de cobrar.
+      if (a.status === 'signal_pending' && status === 'confirmed') after.signalInCents = 0;
+      if (status === 'signal_paid') after.signalPaidAt = a.signalPaidAt ?? now;
+      if (status === 'completed' && extra?.payment) {
+        after.paidInCents = Math.max(0, Math.round(extra.payment.paidInCents));
+        after.paymentMethod = extra.payment.paymentMethod;
+        after.paidAt = now;
+      }
+      if (a.status === 'completed') {
+        // Conclusão desfeita: o pagamento registrado sai do financeiro.
+        after.paidInCents = undefined;
+        after.paymentMethod = undefined;
+        after.paidAt = undefined;
+      }
+      replaceAppointment(a, after);
     },
     [tenantId, replaceAppointment],
   );
@@ -758,7 +1015,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const a = dbRef.current.appointments.find((x) => x.id === id && x.tenantId === tenantId);
       if (!a || a.status !== 'completed') return;
       const now = new Date().toISOString();
-      replaceAppointment({ ...a, paidInCents: payment.paidInCents, paymentMethod: payment.paymentMethod, paidAt: now, updatedAt: now });
+      replaceAppointment(a, { ...a, paidInCents: payment.paidInCents, paymentMethod: payment.paymentMethod, paidAt: now, updatedAt: now });
     },
     [tenantId, replaceAppointment],
   );
@@ -772,12 +1029,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
       const block: TimeBlock = { ...input, reason: input.reason.trim() || 'Horário bloqueado', id: newId('blk'), tenantId, createdAt: new Date().toISOString() };
       const next = { ...d, blocks: [...d.blocks, block] };
-      dbRef.current = next;
-      setDb(next);
+      apply(next);
       push(() => remote.insertBlock(block));
       return block;
     },
-    [tenantId, push],
+    [tenantId, push, apply],
   );
 
   const saveRecurringBlock = useCallback(
@@ -798,28 +1054,27 @@ export function DataProvider({ children }: { children: ReactNode }) {
         createdAt: current?.createdAt ?? new Date().toISOString(),
       };
       const next = { ...d, recurringBlocks: current ? list.map((r) => (r.id === saved.id ? saved : r)) : [...list, saved] };
-      dbRef.current = next;
-      setDb(next);
-      push(() => remote.saveRecurringBlock(saved));
+      apply(next);
+      push(() => remote.saveRecurringBlock(current ?? null, saved));
       return saved;
     },
-    [tenantId, push],
+    [tenantId, push, apply],
   );
 
   const removeRecurringBlock = useCallback(
     (id: string) => {
-      setDb((d) => ({ ...d, recurringBlocks: (d.recurringBlocks ?? []).filter((r) => !(r.id === id && r.tenantId === tenantId)) }));
+      apply({ ...dbRef.current, recurringBlocks: (dbRef.current.recurringBlocks ?? []).filter((r) => !(r.id === id && r.tenantId === tenantId)) });
       push(() => remote.deleteRecurringBlock(id));
     },
-    [tenantId, push],
+    [tenantId, push, apply],
   );
 
   const removeBlock = useCallback(
     (id: string) => {
-      setDb((d) => ({ ...d, blocks: d.blocks.filter((b) => !(b.id === id && b.tenantId === tenantId)) }));
+      apply({ ...dbRef.current, blocks: dbRef.current.blocks.filter((b) => !(b.id === id && b.tenantId === tenantId)) });
       push(() => remote.deleteBlock(id));
     },
-    [tenantId, push],
+    [tenantId, push, apply],
   );
 
   const saveExpense = useCallback(
@@ -829,31 +1084,30 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (!Number.isInteger(input.amountInCents) || input.amountInCents <= 0) throw new ValidationError('Informe o valor da despesa.');
       const d = dbRef.current;
       let saved: Expense;
+      const before = id ? (d.expenses.find((e) => e.id === id && e.tenantId === tenantId) ?? null) : null;
       let expenses: Expense[];
       if (id) {
-        const current = d.expenses.find((e) => e.id === id && e.tenantId === tenantId);
-        if (!current) throw new ValidationError('Despesa não encontrada.');
-        saved = { ...current, ...input, description };
+        if (!before) throw new ValidationError('Despesa não encontrada.');
+        saved = { ...before, ...input, description };
         expenses = d.expenses.map((e) => (e.id === id ? saved : e));
       } else {
         saved = { ...input, description, id: newId('exp'), tenantId, createdAt: new Date().toISOString() };
         expenses = [...d.expenses, saved];
       }
       const next = { ...d, expenses };
-      dbRef.current = next;
-      setDb(next);
-      push(() => remote.saveExpenseRow(saved));
+      apply(next);
+      push(() => remote.saveExpenseRow(before, saved));
       return saved;
     },
-    [tenantId, push],
+    [tenantId, push, apply],
   );
 
   const removeExpense = useCallback(
     (id: string) => {
-      setDb((d) => ({ ...d, expenses: d.expenses.filter((e) => !(e.id === id && e.tenantId === tenantId)) }));
+      apply({ ...dbRef.current, expenses: dbRef.current.expenses.filter((e) => !(e.id === id && e.tenantId === tenantId)) });
       push(() => remote.deleteExpense(id));
     },
-    [tenantId, push],
+    [tenantId, push, apply],
   );
 
   const findClientByPhone = useCallback(
@@ -868,12 +1122,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const now = new Date().toISOString();
       const client: Client = { ...input, id: newId('cli'), tenantId, active: true, createdAt: now, updatedAt: now };
       const next = { ...dbRef.current, clients: [...dbRef.current.clients, client] };
-      dbRef.current = next;
-      setDb(next);
-      push(() => remote.saveClient(client, !!client.sensitivities));
+      apply(next);
+      push(() => remote.saveClient(null, client));
       return client;
     },
-    [findClientByPhone, tenantId, push],
+    [findClientByPhone, tenantId, push, apply],
   );
 
   const updateClient: DbContextValue['updateClient'] = useCallback(
@@ -887,12 +1140,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
         clients: d.clients.map((c) => (c.id === id ? updated : c)),
         appointments: d.appointments.map((a) => (a.clientId === id ? { ...a, clientName: updated.fullName } : a)),
       };
-      dbRef.current = next;
-      setDb(next);
-      push(() => remote.saveClient(updated, (current.sensitivities ?? '') !== (updated.sensitivities ?? '')));
+      apply(next);
+      push(() => remote.saveClient(current, updated));
       return updated;
     },
-    [tenantId, push],
+    [tenantId, push, apply],
   );
 
   const setClientActive = useCallback(
@@ -901,11 +1153,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (!current) return;
       const updated = { ...current, active, updatedAt: new Date().toISOString() };
       const next = { ...dbRef.current, clients: dbRef.current.clients.map((c) => (c.id === id ? updated : c)) };
-      dbRef.current = next;
-      setDb(next);
-      push(() => remote.saveClient(updated, false));
+      apply(next);
+      push(() => remote.saveClient(current, updated));
     },
-    [tenantId, push],
+    [tenantId, push, apply],
   );
 
   const anonymizeClient = useCallback(
@@ -926,23 +1177,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (input.durationMinutes <= 0) throw new ValidationError('Duração inválida.');
       const d = dbRef.current;
       let saved: Service;
+      const before = id ? (d.services.find((s) => s.id === id && s.tenantId === tenantId) ?? null) : null;
       let services: Service[];
       if (id) {
-        const current = d.services.find((s) => s.id === id && s.tenantId === tenantId);
-        if (!current) throw new ValidationError('Serviço não encontrado.');
-        saved = { ...current, ...input };
+        if (!before) throw new ValidationError('Serviço não encontrado.');
+        saved = { ...before, ...input };
         services = d.services.map((s) => (s.id === id ? saved : s));
       } else {
         saved = { ...input, id: newId('svc'), tenantId };
         services = [...d.services, saved];
       }
       const next = { ...d, services };
-      dbRef.current = next;
-      setDb(next);
-      push(() => remote.saveServiceRow(saved));
+      apply(next);
+      push(() => remote.saveServiceRow(before, saved));
       return saved;
     },
-    [tenantId, push],
+    [tenantId, push, apply],
   );
 
   const saveProfessional = useCallback(
@@ -951,11 +1201,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (name.length < 2) throw new ValidationError('Informe o nome da profissional.');
       const d = dbRef.current;
       let saved: Professional;
+      const before = id ? (d.professionals.find((p) => p.id === id && p.tenantId === tenantId) ?? null) : null;
       let professionals: Professional[];
       if (id) {
-        const current = d.professionals.find((p) => p.id === id && p.tenantId === tenantId);
-        if (!current) throw new ValidationError('Profissional não encontrada.');
-        saved = { ...current, ...input, name };
+        if (!before) throw new ValidationError('Profissional não encontrada.');
+        saved = { ...before, ...input, name };
         professionals = d.professionals.map((p) => (p.id === id ? saved : p));
       } else {
         saved = { ...input, name, id: newId('prof'), tenantId };
@@ -964,15 +1214,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
       // O nome também muda nos agendamentos já feitos.
       const appointments = id ? d.appointments.map((a) => (a.professionalId === id ? { ...a, professionalName: name } : a)) : d.appointments;
       const next = { ...d, professionals, appointments };
-      dbRef.current = next;
-      setDb(next);
-      push(() => remote.saveProfessionalRow(saved));
+      apply(next);
+      push(() => remote.saveProfessionalRow(before, saved));
       return saved;
     },
-    [tenantId, push],
+    [tenantId, push, apply],
   );
 
   const clearSyncError = useCallback(() => setSyncError(null), []);
+  const clearNotice = useCallback(() => setNotice(null), []);
+  const waitingData = cloud && !db.tenants.some((t) => t.id === tenantId);
 
   const settings = useMemo(() => db.settings.find((x) => x.tenantId === tenantId) ?? defaultSettings(tenantId), [db.settings, tenantId]);
 
@@ -1063,44 +1314,44 @@ export function DataProvider({ children }: { children: ReactNode }) {
   );
 
   const inviteMember = useCallback(
-    (input: { email: string; professionalId?: string; agendaAccess: AgendaAccess; financeAccess: FinanceAccess }) => {
+    (input: { email: string; professionalId?: string } & MemberAccess) => {
       const email = input.email.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ValidationError('E-mail inválido.');
       if (plan.used >= plan.seats) throw new ValidationError('O plano não tem mais vagas. Aumente o número de pessoas no plano.');
       if (invites.some((i) => i.email === email)) throw new ValidationError('Já existe um convite para este e-mail.');
-      const invite: Invite = { id: newId('inv'), tenantId, email, professionalId: input.professionalId, agendaAccess: input.agendaAccess, financeAccess: input.financeAccess, createdAt: new Date().toISOString() };
-      setDb((d) => ({ ...d, invites: [...(d.invites ?? []), invite] }));
+      const invite: Invite = { id: newId('inv'), tenantId, email, professionalId: input.professionalId, agendaAccess: input.agendaAccess, financeAccess: input.financeAccess, clientsAccess: input.clientsAccess, createdAt: new Date().toISOString() };
+      apply({ ...dbRef.current, invites: [...(dbRef.current.invites ?? []), invite] });
       push(() => remote.createInvite(invite));
       return invite;
     },
-    [tenantId, push, plan, invites],
+    [tenantId, push, plan, invites, apply],
   );
 
   const cancelInvite = useCallback(
     (id: string) => {
-      setDb((d) => ({ ...d, invites: (d.invites ?? []).filter((i) => i.id !== id) }));
+      apply({ ...dbRef.current, invites: (dbRef.current.invites ?? []).filter((i) => i.id !== id) });
       push(() => remote.deleteInvite(id));
     },
-    [push],
+    [push, apply],
   );
 
   const setMemberAccess = useCallback(
-    (userId: string, access: { agendaAccess: AgendaAccess; financeAccess: FinanceAccess }) => {
+    (userId: string, access: MemberAccess) => {
       const current = (dbRef.current.members ?? []).find((m) => m.userId === userId && m.tenantId === tenantId);
       if (!current || current.role === 'owner') return;
-      const updated = { ...current, ...access };
-      setDb((d) => ({ ...d, members: (d.members ?? []).map((m) => (m.userId === userId && m.tenantId === tenantId ? updated : m)) }));
-      push(() => remote.updateMember(updated));
+      const updated: Member = { ...current, agendaAccess: access.agendaAccess, financeAccess: access.financeAccess, clientsAccess: access.clientsAccess };
+      apply({ ...dbRef.current, members: (dbRef.current.members ?? []).map((m) => (m.userId === userId && m.tenantId === tenantId ? updated : m)) });
+      push(() => remote.updateMember(current, updated));
     },
-    [tenantId, push],
+    [tenantId, push, apply],
   );
 
   const removeMember = useCallback(
     (userId: string) => {
-      setDb((d) => ({ ...d, members: (d.members ?? []).filter((m) => !(m.userId === userId && m.tenantId === tenantId && m.role !== 'owner')) }));
+      apply({ ...dbRef.current, members: (dbRef.current.members ?? []).filter((m) => !(m.userId === userId && m.tenantId === tenantId && m.role !== 'owner')) });
       push(() => remote.deleteMember(tenantId, userId));
     },
-    [tenantId, push],
+    [tenantId, push, apply],
   );
 
   const updateSettings = useCallback(
@@ -1109,17 +1360,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const current = d.settings.find((x) => x.tenantId === tenantId) ?? defaultSettings(tenantId);
       const updated = { ...current, ...patch, tenantId, updatedAt: new Date().toISOString() };
       const next = { ...d, settings: [...d.settings.filter((x) => x.tenantId !== tenantId), updated] };
-      dbRef.current = next;
-      setDb(next);
+      apply(next);
       const userId = cloudRef.current?.userId;
       if (!userId) return;
       push(async () => {
-        const url = await remote.saveSettings(updated, userId, { logo: 'logoUri' in patch, ownerName: 'ownerName' in patch });
+        const url = await remote.saveSettings(current, updated, userId, { logo: 'logoUri' in patch, ownerName: 'ownerName' in patch });
         // Troca a logo em base64 pelo endereço do arquivo no servidor.
-        if (url !== null) setDb((x) => ({ ...x, settings: x.settings.map((st) => (st.tenantId === tenantId ? { ...st, logoUri: url } : st)) }));
+        if (url !== null) apply({ ...dbRef.current, settings: dbRef.current.settings.map((st) => (st.tenantId === tenantId ? { ...st, logoUri: url } : st)) });
       });
     },
-    [tenantId, push],
+    [tenantId, push, apply],
   );
 
   const claimBookingSlug = useCallback(
@@ -1128,58 +1378,96 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const slug = await remote.setBookingSlug(tenantId, wanted);
       const d = dbRef.current;
       const next = { ...d, settings: d.settings.map((st) => (st.tenantId === tenantId ? { ...st, bookingSlug: slug } : st)) };
-      dbRef.current = next;
-      setDb(next);
+      apply(next);
       return slug;
     },
-    [tenantId],
+    [tenantId, apply],
   );
 
-  // Horários marcados pelas clientes no link: confere de tempos em tempos e ao voltar para o app.
-  const [onlineBookingsNotice, setOnlineBookingsNotice] = useState(0);
-  const clearOnlineBookingsNotice = useCallback(() => setOnlineBookingsNotice(0), []);
-  const lastCheckRef = useRef(new Date().toISOString());
+  // O que mudou em outro aparelho (ou pelo link): confere de tempos em tempos, ao voltar para o app
+  // e quando a internet volta. Só baixa os dados quando algo mudou.
   useEffect(() => {
     if (!cloud) return;
-    lastCheckRef.current = new Date().toISOString();
     let busy = false;
+    let lastBlindLoad = Date.now();
     const check = async () => {
+      setPlanNow(Date.now());
       const c = cloudRef.current;
-      if (!c || busy) return;
+      if (!c || busy || pendingRef.current > 0) return;
       busy = true;
-      const since = lastCheckRef.current;
-      const now = new Date().toISOString();
       try {
-        const n = await remote.websiteBookingsSince(c.tenantId, since);
-        lastCheckRef.current = now;
-        if (n > 0) {
-          // Depois das gravações pendentes, para não desfazer o que a pessoa acabou de fazer.
-          await queueRef.current.catch(() => {});
-          await refresh();
-          setOnlineBookingsNotice((x) => x + n);
-        }
+        await requireLogin();
+        const version = await remote.tenantVersion(c.tenantId);
+        // Banco sem a função de versão (migração não rodou): atualiza a cada 5 minutos.
+        const unknown = version === undefined;
+        if (unknown && versionRef.current === null && Date.now() - lastBlindLoad < 5 * 60_000) return;
+        if (!unknown && version === versionRef.current && version !== null) return;
+        await load(false);
+        lastBlindLoad = Date.now();
       } catch {
         // Sem internet: tenta de novo na próxima volta.
       } finally {
         busy = false;
       }
     };
-    const timer = setInterval(check, 45_000);
+    const timer = setInterval(check, POLL_MS);
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') check();
+      if (s !== 'active') return;
+      retryLoginNow();
+      check();
     });
+    const web = Platform.OS === 'web' && typeof window !== 'undefined';
+    const backOnline = () => {
+      retryLoginNow();
+      check();
+    };
+    if (web) window.addEventListener('online', backOnline);
     return () => {
       clearInterval(timer);
       sub.remove();
+      if (web) window.removeEventListener('online', backOnline);
     };
-  }, [cloud, tenantId, refresh]);
+  }, [cloud, tenantId, load]);
+
+  // Aviso de horários marcados pelas clientes no link. Guarda no aparelho até onde já avisou,
+  // para contar também os que chegaram com o app fechado.
+  const [bookingsSeen, setBookingsSeen] = useState<{ tenantId: string; at: number } | null>(null);
+  const websiteBookings = useMemo(
+    () => (cloud ? scoped.appointments.filter((a) => a.source === 'website' && occupiesSchedule(a.status) && (me.agendaAccess === 'edit_team' || a.professionalId === me.professionalId)) : []),
+    [cloud, scoped.appointments, me],
+  );
+  const lastBookingAt = useMemo(() => websiteBookings.reduce((max, a) => Math.max(max, new Date(a.createdAt).getTime()), 0), [websiteBookings]);
+  const markBookingsSeen = useCallback((t: string, at: number) => {
+    setBookingsSeen({ tenantId: t, at });
+    AsyncStorage.setItem(`${BOOKINGS_SEEN_KEY}:${t}`, String(at)).catch(() => {});
+  }, []);
+  const hasData = db.tenants.some((t) => t.id === tenantId);
+  useEffect(() => {
+    if (!cloud || !hasData || bookingsSeen?.tenantId === tenantId) return;
+    let alive = true;
+    AsyncStorage.getItem(`${BOOKINGS_SEEN_KEY}:${tenantId}`)
+      .catch(() => null)
+      .then((v) => {
+        if (!alive) return;
+        // Primeira vez neste aparelho: o que já existe não é novidade.
+        if (v === null) markBookingsSeen(tenantId, lastBookingAt);
+        else setBookingsSeen({ tenantId, at: Number(v) || 0 });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [cloud, hasData, tenantId, bookingsSeen, lastBookingAt, markBookingsSeen]);
+  const onlineBookingsNotice = useMemo(
+    () => (bookingsSeen?.tenantId === tenantId ? websiteBookings.filter((a) => new Date(a.createdAt).getTime() > bookingsSeen.at).length : 0),
+    [bookingsSeen, tenantId, websiteBookings],
+  );
+  const clearOnlineBookingsNotice = useCallback(() => markBookingsSeen(tenantId, lastBookingAt), [markBookingsSeen, tenantId, lastBookingAt]);
 
   const resetDemo = useCallback(() => {
     // Mantém as configurações da loja; volta só os dados de exemplo.
     const fresh = { ...createSeed(), settings: dbRef.current.settings };
-    dbRef.current = fresh;
-    setDb(fresh);
-  }, []);
+    apply(fresh);
+  }, [apply]);
 
   const legal = useMemo<DbContextValue['legal']>(() => {
     const isCloud = session?.mode === 'cloud';
@@ -1214,6 +1502,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
     signUp,
     createMyStore,
     requestPasswordReset,
+    recovering,
+    cancelRecovery,
+    waitingData,
+    tenants,
+    switchTenant,
+    notice,
+    clearNotice,
     startRecoveryFromUrl,
     finishRecovery,
     confirmPasswordReset,
@@ -1261,7 +1556,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     onlineBookingsNotice,
     clearOnlineBookingsNotice,
     legal,
-  }), [legal, claimBookingSlug, onlineBookingsNotice, clearOnlineBookingsNotice, ready, session, trialAvailable, startTrial, appConfig, openDemo, signOut, signOutEverywhere, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveRecurringBlock, removeRecurringBlock, saveExpense, removeExpense, changePassword, findClientByPhone, createClient, updateClient, setClientActive, anonymizeClient, saveService, saveProfessional, bookableProfessionals, visibleProfessionals, financeAppointments, me, plan, members, invites, redeemCode, admin, inviteMember, cancelInvite, setMemberAccess, removeMember, settings, updateSettings, resetDemo]);
+  }), [recovering, cancelRecovery, waitingData, tenants, switchTenant, notice, clearNotice, legal, claimBookingSlug, onlineBookingsNotice, clearOnlineBookingsNotice, ready, session, trialAvailable, startTrial, appConfig, openDemo, signOut, signOutEverywhere, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveRecurringBlock, removeRecurringBlock, saveExpense, removeExpense, changePassword, findClientByPhone, createClient, updateClient, setClientActive, anonymizeClient, saveService, saveProfessional, bookableProfessionals, visibleProfessionals, financeAppointments, me, plan, members, invites, redeemCode, admin, inviteMember, cancelInvite, setMemberAccess, removeMember, settings, updateSettings, resetDemo]);
 
   return <DbContext.Provider value={value}>{children}</DbContext.Provider>;
 }

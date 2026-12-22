@@ -19,6 +19,7 @@ O app hoje guarda tudo no próprio aparelho. Esta pasta já deixa pronto o banco
 - `supabase/migrations/20261217080000_agendamento_pelo_link.sql`: link de agendamento de cada salão. A cliente abre o link (sem login), vê só serviços e horários livres e marca; o horário cai na agenda. Rode depois da 070000.
 - `supabase/migrations/20261217090000_revisao_seguranca_2.sql`: segunda revisão de segurança. Só a dona cria e muda serviços e preços, visitante sem login só chama as funções do link, e o link aceita no máximo 10 marcações por hora e 40 por dia em cada salão. Rode por último.
 - `supabase/migrations/20261222000000_ia_uso.sql`: limite diário da inteligência artificial (por salão e no total). Rode depois da `20261219000000_revisao_seguranca_3.sql`.
+- `supabase/migrations/20261223000000_correcoes_revisao.sql`: correções da revisão geral. Cada profissional vê só as clientes que atende (a dona pode liberar todas), limite do link por conexão, fuso horário do salão, data do sinal, novas categorias de serviço e a versão dos dados, que mantém os aparelhos em dia. Rode antes de publicar a versão do app que usa ela.
 - `supabase/functions/gerar-legenda`: função que escreve a legenda dos posts com o Groq (veja "Legenda dos posts com IA").
 
 O esquema foi testado num Postgres 16. A migração e o seed rodam sem erro. Um horário sobreposto é recusado. Quem é de outra loja não vê nada, e o histórico de status é gravado sozinho.
@@ -144,3 +145,8 @@ Sem esses passos, as respostas prontas e o WhatsApp funcionam normalmente.
 ## Próximos passos
 
 - Sincronizar em tempo real entre aparelhos (Supabase Realtime) em vez de só ao abrir e ao salvar.
+
+## Testes
+
+- `npm test`: regras do app (financeiro, agenda, o que é gravado).
+- `PGHOST=localhost PGUSER=postgres npm run test:banco`: cria um banco de teste num Postgres 16 local, roda todas as migrações e confere permissões, limites e separação entre salões. Nunca use com o banco de produção.

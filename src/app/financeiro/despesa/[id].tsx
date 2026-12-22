@@ -14,7 +14,7 @@ import { restricted, financeAll } from '@/components/OwnerOnly';
 
 function ExpenseForm() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { scoped, saveExpense, removeExpense } = useDb();
+  const { scoped, saveExpense, removeExpense, me } = useDb();
   const isNew = id === 'novo';
   const current = isNew ? undefined : scoped.expenses.find((e) => e.id === id);
   const today = todayKey();
@@ -61,7 +61,8 @@ function ExpenseForm() {
       </Field>
       <View style={{ gap: 10, marginTop: 6 }}>
         <Button label={isNew ? 'Salvar despesa' : 'Salvar alterações'} size="lg" onPress={save} />
-        {!isNew ? <Button label="Excluir despesa" icon="trash-2" variant="ghost" onPress={() => setConfirmDelete(true)} /> : null}
+        {/* O banco só deixa a dona apagar. */}
+        {!isNew && me.isOwner ? <Button label="Excluir despesa" icon="trash-2" variant="ghost" onPress={() => setConfirmDelete(true)} /> : null}
         <Button label="Cancelar" variant="secondary" onPress={() => goBack('/financeiro')} />
       </View>
       <ConfirmDialog

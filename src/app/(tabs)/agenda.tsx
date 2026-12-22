@@ -6,7 +6,7 @@ import { AppointmentRow, TabScreen } from '@/components/shared';
 import { Button, ChipGroup, ConfirmDialog, EmptyState, Fab, Icon, IconButton, PageHeader, Text } from '@/components/ui';
 import { useDb } from '@/data/store';
 import { addDays, capitalize, dateKeyOf, hhmm, longDate, minutesOfDay, todayKey } from '@/lib/format';
-import { agendaStatusFilters, blockRangeOnDay, blocksOnDay, expandRecurring, freeGaps, isWorkingDay, matchesAgendaFilter, type AgendaStatusFilter } from '@/lib/rules';
+import { agendaStatusFilters, blockRangeOnDay, blocksOnDay, expandRecurring, freeGaps, isWorkingDay, matchesAgendaFilter, nextSlotFrom, studioSettings, type AgendaStatusFilter } from '@/lib/rules';
 import { alpha, colors, fonts, fs } from '@/lib/theme';
 import type { Appointment, TimeBlock } from '@/lib/types';
 import { openScreen } from '@/lib/nav';
@@ -47,8 +47,9 @@ export default function AgendaScreen() {
       const pastDay = day < today;
       if (!pastDay) {
         for (const g of freeGaps(dayApts, prof, dayBlocks, day)) {
-          const start = Math.max(g.start, nowMin > 0 ? Math.ceil(nowMin / 15) * 15 : g.start);
-          if (g.end - start >= 30) list.push({ kind: 'free', start, end: g.end, at: start });
+          // O começo precisa ser um dos horários que dá para escolher ao marcar.
+          const start = nextSlotFrom(Math.max(g.start, nowMin));
+          if (g.end - start >= studioSettings.minFreeSlotMinutes) list.push({ kind: 'free', start, end: g.end, at: start });
         }
       }
     }

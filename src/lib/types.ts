@@ -20,7 +20,18 @@ export type ClientSource =
   | 'passou_na_frente'
   | 'outro';
 
-export type ServiceCategory = 'extensao' | 'manutencao' | 'remocao' | 'sobrancelhas';
+export type ServiceCategory = 
+  | 'extensao'
+  | 'manutencao'
+  | 'remocao'
+  | 'sobrancelhas'
+  | 'cabelo'
+  | 'unhas'
+  | 'maquiagem'
+  | 'estetica'
+  | 'depilacao'
+  | 'massagem'
+  | 'outros';
 
 export type PlanId = 'individual' | 'equipe';
 
@@ -91,6 +102,8 @@ export interface PlanEvent {
 export type AgendaAccess = 'own' | 'view_team' | 'edit_team';
 /** none: não vê · own: só o que ela atendeu · all: financeiro do salão. */
 export type FinanceAccess = 'none' | 'own' | 'all';
+/** own: só as clientes que atende ou cadastrou · all: todas as clientes do salão. */
+export type ClientsAccess = 'own' | 'all';
 
 /** Pessoa com login na loja. */
 export interface Member {
@@ -101,6 +114,7 @@ export interface Member {
   name: string;
   agendaAccess: AgendaAccess;
   financeAccess: FinanceAccess;
+  clientsAccess: ClientsAccess;
 }
 
 /** Convite para alguém da equipe criar o próprio login. */
@@ -111,6 +125,7 @@ export interface Invite {
   professionalId?: string;
   agendaAccess: AgendaAccess;
   financeAccess: FinanceAccess;
+  clientsAccess: ClientsAccess;
   createdAt: string;
 }
 
@@ -186,6 +201,8 @@ export interface Appointment {
   notes?: string;
   source: BookingSource;
   history: StatusChange[];
+  /** Quando o sinal foi recebido (gravado pelo banco). */
+  signalPaidAt?: string;
   /** Quanto foi recebido no total (inclui o sinal). Registrado ao concluir. */
   paidInCents?: number;
   paymentMethod?: PaymentMethod;
@@ -301,6 +318,8 @@ export interface StoreSettings {
   messageTemplates?: Partial<Record<'booked' | 'confirm' | 'reminder' | 'signal' | 'payment', string>>;
   /** Chave Pix que vai na mensagem de pedir sinal. */
   pixKey?: string;
+  /** Fuso do salão, usado no link e nos bloqueios. Indefinido antes da migração. */
+  timezone?: string;
   updatedAt: string;
 }
 
@@ -330,6 +349,7 @@ export interface PublicBookingPage {
   workingWeekdays: number[];
   maxDays: number;
   autoConfirm: boolean;
+  timezone: string;
   services: { id: string; name: string; durationMinutes: number; priceInCents: number; description?: string }[];
   professionals: { id: string; name: string }[];
 }

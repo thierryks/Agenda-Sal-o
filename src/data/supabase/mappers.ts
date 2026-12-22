@@ -1,7 +1,7 @@
 // Conversão entre os tipos do app (camelCase) e as tabelas do Supabase (snake_case).
 // Ver supabase/migrations/ (20261216220000_init.sql e 20261217000000_equipe_financeiro_bloqueios.sql). Usado quando a camada de dados
 // (src/data/store.tsx) passar a ler e gravar no Supabase.
-import type { AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, ClientSource, Expense, ExpenseCategory, FinanceAccess, Invite, Member, PaymentMethod, Professional, RecurringBlock, Service, ServiceCategory, Specialty, StoreSettings, TeamMode, ThemeMode, TimeBlock } from '@/lib/types';
+import type { AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, ClientsAccess, ClientSource, Expense, ExpenseCategory, FinanceAccess, Invite, Member, PaymentMethod, Professional, RecurringBlock, Service, ServiceCategory, Specialty, StoreSettings, TeamMode, ThemeMode, TimeBlock } from '@/lib/types';
 
 export interface ServiceRow {
   id: string;
@@ -95,9 +95,8 @@ export interface AppointmentRow {
   paid_at: string | null;
   created_at: string;
   updated_at: string;
-  /** Joins: clients(full_name), professionals(name), appointment_status_history(...) */
-  clients?: { full_name: string } | null;
-  professionals?: { name: string } | null;
+  /** Só existe depois da migração 20261223000000. Gravado pelo banco. */
+  signal_paid_at?: string | null;
   appointment_status_history?: { from_status: AppointmentStatus | null; to_status: AppointmentStatus; changed_at: string }[];
 }
 
@@ -134,6 +133,8 @@ export interface TenantSettingsRow {
   booking_min_hours?: number;
   booking_auto_confirm?: boolean;
   booking_service_ids?: string[] | null;
+  /** Só existe depois da migração 20261223000000. */
+  timezone?: string;
 }
 
 export interface MemberRow {
@@ -143,6 +144,7 @@ export interface MemberRow {
   professional_id: string | null;
   agenda_access: AgendaAccess;
   finance_access: FinanceAccess;
+  clients_access?: ClientsAccess;
   professionals?: { name: string } | null;
 }
 
@@ -153,6 +155,7 @@ export interface InviteRow {
   professional_id: string | null;
   agenda_access: AgendaAccess;
   finance_access: FinanceAccess;
+  clients_access?: ClientsAccess;
   created_at: string;
 }
 
@@ -164,6 +167,7 @@ export const memberFromRow = (r: MemberRow, fallbackName: string): Member => ({
   name: r.professionals?.name || fallbackName,
   agendaAccess: r.agenda_access,
   financeAccess: r.finance_access,
+  clientsAccess: r.clients_access ?? 'own',
 });
 
 export const inviteFromRow = (r: InviteRow): Invite => ({
@@ -173,6 +177,7 @@ export const inviteFromRow = (r: InviteRow): Invite => ({
   professionalId: r.professional_id ?? undefined,
   agendaAccess: r.agenda_access,
   financeAccess: r.finance_access,
+  clientsAccess: r.clients_access ?? 'own',
   createdAt: r.created_at,
 });
 
@@ -307,15 +312,16 @@ export const clientToRow = (c: Omit<Client, 'id' | 'createdAt' | 'updatedAt' | '
   active: c.active,
 });
 
+/** Os nomes da cliente e da profissional são preenchidos por loadTenant. */
 export const appointmentFromRow = (r: AppointmentRow): Appointment => ({
   id: r.id,
   tenantId: r.tenant_id,
   clientId: r.client_id,
-  clientName: r.clients?.full_name ?? '',
+  clientName: '',
   serviceId: r.service_id,
   serviceName: r.service_name,
   professionalId: r.professional_id,
-  professionalName: r.professionals?.name ?? '',
+  professionalName: '',
   startAt: r.start_at,
   endAt: r.end_at,
   status: r.status,
@@ -323,6 +329,7 @@ export const appointmentFromRow = (r: AppointmentRow): Appointment => ({
   signalInCents: r.signal_cents,
   notes: orUndef(r.notes),
   source: r.source,
+  signalPaidAt: orUndef(r.signal_paid_at ?? null),
   paidInCents: orUndef(r.paid_cents),
   paymentMethod: orUndef(r.payment_method),
   paidAt: orUndef(r.paid_at),
@@ -385,6 +392,7 @@ export const settingsFromRow = (r: TenantSettingsRow, ownerName: string, logoUrl
   bookingMinHours: r.booking_min_hours,
   bookingAutoConfirm: r.booking_auto_confirm,
   bookingServiceIds: r.booking_service_ids ?? [],
+  timezone: r.timezone,
 });
 
 /** Logo e nome da dona são gravados à parte (Storage e profiles). */
@@ -400,6 +408,7 @@ export const settingsToRow = (s: StoreSettings): Omit<TenantSettingsRow, 'logo_p
         booking_auto_confirm: s.bookingAutoConfirm ?? false,
         booking_service_ids: s.bookingServiceIds?.length ? s.bookingServiceIds : null,
       }),
+  ...(s.timezone === undefined ? {} : { timezone: s.timezone }),
   tenant_id: s.tenantId,
   store_name: s.storeName,
   tagline: s.tagline,

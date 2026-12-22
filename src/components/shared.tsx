@@ -14,7 +14,7 @@ import { openScreen } from '@/lib/nav';
 /** Tela de aba: barra com a marca no topo e conteúdo rolável. */
 export function TabScreen({ children, overlay }: { children: ReactNode; overlay?: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const { settings, syncError, clearSyncError, plan, me, session, signOut, onlineBookingsNotice, clearOnlineBookingsNotice } = useDb();
+  const { settings, plan, me, session, signOut, onlineBookingsNotice, clearOnlineBookingsNotice } = useDb();
   // No teste grátis o aviso fica sempre, para a dona lembrar de assinar.
   const warn = me.isOwner && plan.daysLeft !== undefined && !plan.expired && (plan.trial || plan.daysLeft <= PLAN_WARNING_DAYS);
   const left = plan.daysLeft === 1 ? 'falta 1 dia' : plan.daysLeft === 0 ? 'acaba hoje' : `faltam ${plan.daysLeft} dias`;
@@ -32,13 +32,6 @@ export function TabScreen({ children, overlay }: { children: ReactNode; overlay?
           </Pressable>
         </View>
       </View>
-      {syncError ? (
-        <Pressable onPress={clearSyncError} accessibilityRole="button" accessibilityLabel={`${syncError} Toque para fechar.`} style={{ backgroundColor: colors.claySoft, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-          <Icon name="cloud-off" size={16} color={colors.clay} />
-          <Text variant="small" style={{ flex: 1, color: colors.ink }}>{syncError}</Text>
-          <Icon name="x" size={16} color={colors.clay} />
-        </Pressable>
-      ) : null}
       {onlineBookingsNotice > 0 ? (
         <Pressable
           onPress={() => {
@@ -82,7 +75,7 @@ export function openAppointment(id: string) {
 }
 
 export function AppointmentRow({ a, showDate, showProfessional }: { a: Appointment; showDate?: boolean; showProfessional?: boolean }) {
-  const { scoped, settings } = useDb();
+  const { scoped, settings, me } = useDb();
   const inactive = !occupiesSchedule(a.status);
   // Na equipe, cada profissional tem uma cor na agenda.
   const proColor = settings.teamMode === 'team' ? scoped.professionals.find((p) => p.id === a.professionalId)?.color : undefined;
@@ -102,7 +95,7 @@ export function AppointmentRow({ a, showDate, showProfessional }: { a: Appointme
       <View style={{ flex: 1, gap: 3 }}>
         <Text variant="label" numberOfLines={1}>{a.clientName}</Text>
         <Text variant="small" numberOfLines={1}>
-          {a.serviceName} · {duration(minutes)} · {money(a.priceInCents)}
+          {a.serviceName} · {duration(minutes)}{me.financeAccess !== 'none' ? ` · ${money(a.priceInCents)}` : ''}
         </Text>
         {showProfessional ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

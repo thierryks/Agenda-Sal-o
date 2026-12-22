@@ -40,7 +40,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'cancelar-horario',
     question: 'Cancelar um horário ou marcar falta',
-    steps: ['Na Agenda, toque no horário da cliente.', 'Escolha Cliente cancelou, Studio cancelou ou Marcar falta.', 'O horário fica livre na agenda. Essa mudança não pode ser desfeita.'],
+    steps: ['Na Agenda, toque no horário da cliente.', 'Escolha Cliente cancelou, Studio cancelou ou Marcar falta.', 'O horário fica livre na agenda. Essa mudança não pode ser desfeita. Se a cliente já pagou o sinal, ele continua no Financeiro quando ela falta ou cancela.'],
     href: '/agenda',
     screen: 'Agenda',
     match: [['cancel', 'horario'], ['cancel', 'agendamento'], ['cancel', 'atendimento'], ['desmarc'], ['cliente', 'falt'], ['marc', 'falta'], ['nao', 'compareceu']],
@@ -48,7 +48,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'concluir',
     question: 'Concluir e registrar pagamento',
-    steps: ['Na Agenda, toque no horário da cliente.', 'Toque em Iniciar atendimento e depois em Concluir atendimento.', 'Confira o valor recebido, escolha a forma de pagamento e confirme. O valor entra no Financeiro.'],
+    steps: ['Na Agenda, toque no horário da cliente.', 'Toque em Iniciar atendimento e depois em Concluir atendimento.', 'Confira o valor recebido, escolha a forma de pagamento e confirme. O valor entra no Financeiro.', 'Concluiu sem querer? Abra o horário e toque em Desfazer conclusão.'],
     href: '/agenda',
     screen: 'Agenda',
     match: [['conclu'], ['finaliz', 'atendimento'], ['registr', 'pagamento'], ['cliente', 'pagou'], ['forma', 'pagamento']],
@@ -56,7 +56,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'sinal',
     question: 'Pedir sinal',
-    steps: ['Na Agenda, toque no horário e em Pedir sinal.', 'Use a mensagem Pedir o sinal para mandar pelo WhatsApp com a sua chave Pix.', 'Quando a cliente pagar, abra o horário e toque em Sinal recebido.', 'A chave Pix fica em Configurações › Mensagens de WhatsApp.'],
+    steps: ['Na Agenda, toque no horário e em Pedir sinal, e informe o valor.', 'Use a mensagem Pedir o sinal para mandar pelo WhatsApp com a sua chave Pix.', 'Quando a cliente pagar, abra o horário e toque em Sinal recebido.', 'A chave Pix fica em Configurações › Mensagens de WhatsApp.'],
     href: '/agenda',
     screen: 'Agenda',
     match: [['pedir', 'sinal'], ['cobr', 'sinal'], ['receb', 'sinal'], ['sinal', 'pago'], ['funciona', 'sinal']],
@@ -80,7 +80,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'expediente',
     question: 'Mudar o horário de funcionamento',
-    steps: ['Abra Configurações › Agenda.', 'Escolha a hora de abrir, a de fechar e os dias de atendimento.', 'Toque em Salvar regras da agenda.'],
+    steps: ['Abra Configurações › Agenda.', 'Escolha a hora de abrir, a de fechar e os dias de atendimento. O fuso horário do salão fica na mesma tela.', 'Toque em Salvar regras da agenda.'],
     href: '/configuracoes/agenda',
     screen: 'Horário do studio',
     ownerOnly: true,
@@ -149,7 +149,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'equipe',
     question: 'Convidar a equipe',
-    steps: ['Abra Configurações › Acessos e permissões e preencha Convidar pessoa com o e-mail dela.', 'Escolha o que ela vê na agenda e no financeiro, e toque em Criar convite.', 'Avise a pessoa: ela cria a conta no app com esse mesmo e-mail e já entra no salão.', 'Se não houver vaga no plano, é preciso um código com mais pessoas.'],
+    steps: ['Abra Configurações › Acessos e permissões e preencha Convidar pessoa com o e-mail dela.', 'Escolha o que ela vê na agenda, no financeiro e nas clientes, e toque em Criar convite.', 'Avise a pessoa: ela cria a conta no app com esse mesmo e-mail e já entra no salão.', 'Se não houver vaga no plano, é preciso um código com mais pessoas.'],
     href: '/configuracoes/acessos',
     screen: 'Acessos e permissões',
     ownerOnly: true,
@@ -167,7 +167,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'permissoes',
     question: 'Escolher o que a equipe vê',
-    steps: ['Abra Configurações › Acessos e permissões.', 'Em cada pessoa, escolha o que ela vê na Agenda e no Financeiro. A mudança vale na hora.', 'Para tirar o acesso, toque no ícone ao lado do nome.'],
+    steps: ['Abra Configurações › Acessos e permissões.', 'Em cada pessoa, escolha o que ela vê na Agenda, no Financeiro e em Clientes. A mudança vale na hora.', 'Em Clientes, o padrão é ela ver só quem atende ou cadastrou.', 'Para tirar o acesso, toque no ícone ao lado do nome.'],
     href: '/configuracoes/acessos',
     screen: 'Acessos e permissões',
     ownerOnly: true,
@@ -202,7 +202,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'financeiro',
     question: 'Ver quanto eu recebi',
-    steps: ['Abra Mais › Financeiro para ver entradas, despesas e saldo do período.', 'Só entram em Recebido os atendimentos concluídos.', 'Mais › Relatórios mostra os serviços mais feitos, faltas e cancelamentos.'],
+    steps: ['Abra Mais › Financeiro para ver entradas, despesas e saldo do período.', 'Em Recebido entram os atendimentos concluídos e os sinais, no dia em que foram pagos.', 'Mais › Relatórios mostra os serviços mais feitos, faltas e cancelamentos.'],
     href: '/financeiro',
     screen: 'Financeiro',
     match: [['quanto', 'receb'], ['quanto', 'ganh'], ['quanto', 'fatur'], ['ver', 'faturamento'], ['ver', 'relatorio']],
@@ -227,7 +227,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'aparelhos',
     question: 'Usar em mais de um aparelho',
-    steps: ['Abra o app no outro celular ou no computador e entre com o mesmo e-mail e senha. Os dados são os mesmos.', 'Se algo não apareceu ainda, abra Mais e toque em Atualizar dados do servidor.', 'Para outra pessoa usar, crie um convite em vez de dividir a senha.'],
+    steps: ['Abra o app no outro celular ou no computador e entre com o mesmo e-mail e senha. Os dados são os mesmos e se atualizam sozinhos em até 1 minuto.', 'Se algo não apareceu ainda, abra Mais e toque em Atualizar dados do servidor.', 'Para outra pessoa usar, crie um convite em vez de dividir a senha.'],
     href: '/mais',
     screen: 'Mais',
     match: [['dois', 'celular'], ['outro', 'celular'], ['dois', 'aparelho'], ['outro', 'aparelho'], ['no', 'computador'], ['pelo', 'computador'], ['atualiz', 'dados']],

@@ -10,7 +10,7 @@ import { colors, fs } from '@/lib/theme';
 
 /** Aberta pelo link do e-mail "Esqueci minha senha": a pessoa escolhe a nova senha aqui. */
 export default function NewPasswordScreen() {
-  const { startRecoveryFromUrl, finishRecovery } = useDb();
+  const { startRecoveryFromUrl, finishRecovery, cancelRecovery } = useDb();
   const insets = useSafeAreaInsets();
   const linkUrl = Linking.useLinkingURL();
   const [state, setState] = useState<{ status: 'checking' | 'ready' | 'error'; email?: string; message?: string }>({ status: 'checking' });
@@ -51,6 +51,9 @@ export default function NewPasswordScreen() {
     }
   }
 
+  // Volta para a conta que já estava aberta neste aparelho, ou para o login.
+  const giveUp = () => cancelRecovery().finally(() => router.replace('/'));
+
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
@@ -63,7 +66,7 @@ export default function NewPasswordScreen() {
           {state.status === 'error' ? (
             <>
               <Banner title={state.message ?? 'Link inválido.'} />
-              <Button label="Voltar para o login" variant="secondary" onPress={() => router.replace('/')} />
+              <Button label="Voltar" variant="secondary" onPress={giveUp} />
             </>
           ) : null}
           {state.status === 'ready' ? (
@@ -77,6 +80,7 @@ export default function NewPasswordScreen() {
                 <Input value={repeat} onChangeText={setRepeat} secureTextEntry autoComplete="new-password" onSubmitEditing={save} />
               </Field>
               <Button label={saving ? 'Salvando…' : 'Salvar e entrar'} size="lg" onPress={save} loading={saving} />
+              <Button label="Cancelar" variant="ghost" onPress={giveUp} disabled={saving} />
             </>
           ) : null}
         </View>

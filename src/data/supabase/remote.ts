@@ -4,6 +4,7 @@ import type { ActivationCode, AdminTenant, AppConfig, Appointment, AppointmentSt
 import type { LegalInfo } from '@/lib/legal';
 import type { CaptionRequest } from '@/lib/posts';
 import { supabase } from './client';
+import { changedColumns, mergeById } from './diff';
 import {
   recurringFromRow,
   recurringToRow,
@@ -36,6 +37,9 @@ import {
   type TimeBlockRow,
 } from './mappers';
 
+/** Aparece no lugar do nome quando a pessoa não tem acesso à ficha da cliente. */
+export const HIDDEN_CLIENT = 'Cliente de outra profissional';
+
 export class RemoteError extends Error {
   constructor(
     message: string,
@@ -53,13 +57,56 @@ function check<T>(res: { data: T | null; error: { message: string; code?: string
   return res.data as T;
 }
 
-/** Loja da pessoa logada (a primeira, se tiver mais de uma). */
-/** Loja da pessoa. Sem loja, aceita o convite pendente para o e-mail dela, se houver. */
-export async function myTenantId(userId: string): Promise<string | null> {
-  const rows = check(await supabase.from('tenant_members').select('tenant_id').eq('user_id', userId).order('created_at').limit(1));
-  if (rows[0]?.tenant_id) return rows[0].tenant_id;
-  const invited = await supabase.rpc('accept_invite');
-  return invited.error ? null : ((invited.data as string | null) ?? null);
+/** A alteração não pegou nenhuma linha: mudou em outro aparelho, a pessoa perdeu a permissão ou o plano venceu. */
+export const NOT_SAVED_CODE = 'nao_salvo';
+
+/** Confere se o banco gravou de verdade: sem permissão ele não dá erro, só não altera nada. */
+function saved(res: { data: unknown[] | null; error: { message: string; code?: string } | null }) {
+  if (!check(res)?.length) throw new RemoteError('Isto mudou em outro aparelho ou você não tem mais permissão para alterar.', NOT_SAVED_CODE);
+}
+
+/** Apagar o que já não existe mais não é erro. Se ainda existe, é porque o banco não deixou. */
+async function removed(table: string, id: string, res: { data: unknown[] | null; error: { message: string; code?: string } | null }) {
+  if (check(res)?.length) return;
+  const left = check(await supabase.from(table).select('id').eq('id', id).limit(1)) as unknown[];
+  if (left.length) throw new RemoteError('Você não tem permissão para apagar isto.', NOT_SAVED_CODE);
+}
+
+/** Grava só as colunas que mudaram. */
+async function updateRow<T extends object>(table: string, id: string, before: T, after: T) {
+  const patch = changedColumns(before, after);
+  if (!Object.keys(patch).length) return;
+  saved(await supabase.from(table).update(patch as object).eq('id', id).select('id'));
+}
+
+export interface MyTenant {
+  id: string;
+  name: string;
+}
+
+/** Salões em que a pessoa tem acesso, do mais antigo para o mais novo. */
+export async function myTenants(userId: string): Promise<MyTenant[]> {
+  const rows = check(await supabase.from('tenant_members').select('tenant_id, tenants(name)').eq('user_id', userId).order('created_at')) as unknown as {
+    tenant_id: string;
+    tenants: { name: string } | null;
+  }[];
+  return rows.map((r) => ({ id: r.tenant_id, name: r.tenants?.name ?? 'Salão' }));
+}
+
+/** Aceita o convite pendente para o e-mail da pessoa, se houver. Devolve o salão novo. */
+export async function acceptInvite(): Promise<string | null> {
+  const r = await supabase.rpc('accept_invite');
+  return r.error ? null : ((r.data as string | null) ?? null);
+}
+
+/**
+ * Resumo que muda quando qualquer dado do salão muda. null = sem acesso ao salão.
+ * undefined = o banco ainda não tem a função (migração de 23/12/2026).
+ */
+export async function tenantVersion(tenantId: string): Promise<string | null | undefined> {
+  const r = await supabase.rpc('tenant_version', { t: tenantId });
+  if (r.error && /PGRST202|42883/.test(r.error.code ?? '')) return undefined;
+  return check(r) as string | null;
 }
 
 export async function createStore(storeName: string, ownerName: string, code: string): Promise<string> {
@@ -179,22 +226,20 @@ export async function createInvite(i: Omit<Invite, 'id' | 'createdAt'> & { id: s
       professional_id: i.professionalId ?? null,
       agenda_access: i.agendaAccess,
       finance_access: i.financeAccess,
+      clients_access: i.clientsAccess,
     }),
   );
 }
 
 export async function deleteInvite(id: string) {
-  check(await supabase.from('tenant_invites').delete().eq('id', id));
+  await deleteRow('tenant_invites', id);
 }
 
-export async function updateMember(m: Member) {
-  check(
-    await supabase
-      .from('tenant_members')
-      .update({ agenda_access: m.agendaAccess, finance_access: m.financeAccess, professional_id: m.professionalId ?? null })
-      .eq('tenant_id', m.tenantId)
-      .eq('user_id', m.userId),
-  );
+export async function updateMember(before: Member, after: Member) {
+  const row = (m: Member) => ({ agenda_access: m.agendaAccess, finance_access: m.financeAccess, clients_access: m.clientsAccess, professional_id: m.professionalId ?? null });
+  const patch = changedColumns(row(before), row(after));
+  if (!Object.keys(patch).length) return;
+  saved(await supabase.from('tenant_members').update(patch).eq('tenant_id', after.tenantId).eq('user_id', after.userId).select('user_id'));
 }
 
 export async function deleteMember(tenantId: string, userId: string) {
@@ -208,43 +253,105 @@ function logoUrl(path: string | null, version: string): string | undefined {
   return `${supabase.storage.from(LOGO_BUCKET).getPublicUrl(path).data.publicUrl}?v=${encodeURIComponent(version)}`;
 }
 
-/** Baixa tudo da loja e monta o mesmo formato que o app usa no modo demonstração. */
-export async function loadTenant(tenantId: string, userId: string, version: number): Promise<DbState> {
-  const [tenant, settings, profile, professionals, services, clients, appointments, blocks, expenses, members, invites, recurring] = await Promise.all([
+const PAGE = 1000;
+type PageResult = PromiseLike<{ data: unknown; error: { message: string; code?: string } | null; count?: number | null }>;
+
+/**
+ * Baixa todas as linhas, em páginas: o Supabase corta cada resposta em 1000 linhas sem avisar.
+ * A consulta precisa pedir `count: 'exact'` e ter uma ordem fixa.
+ */
+async function allRows<T extends { id: string }>(query: (from: number, to: number) => PageResult): Promise<T[]> {
+  const first = await query(0, PAGE - 1);
+  const rows = (check(first) as T[] | null) ?? [];
+  const total = first.count ?? rows.length;
+  // O tamanho da página é o que o servidor realmente devolveu (o limite dele pode ser menor).
+  const size = rows.length;
+  if (size === 0 || size >= total) return rows;
+  const starts: number[] = [];
+  for (let from = size; from < total; from += size) starts.push(from);
+  const rest = await Promise.all(starts.map((from) => query(from, from + size - 1)));
+  // Se entrou uma linha nova no meio do caminho, a mesma linha pode vir em duas páginas.
+  return mergeById(rows, rest.flatMap((r) => (check(r) as T[] | null) ?? []));
+}
+
+const CLIENT_COLUMNS = '*, client_sensitive_notes(sensitivities)';
+const APPOINTMENT_COLUMNS = '*, appointment_status_history(from_status, to_status, changed_at)';
+/** Folga ao buscar só o que mudou: gravações que estavam no meio do caminho na última vez. */
+const OVERLAP_MS = 5 * 60_000;
+
+function newest(list: { updatedAt: string }[]): number {
+  return list.reduce((max, x) => Math.max(max, new Date(x.updatedAt).getTime() || 0), 0);
+}
+
+/**
+ * Baixa os dados do salão, no mesmo formato que o app usa no modo demonstração.
+ * Com `base` (o que o aparelho já tinha do servidor), clientes e atendimentos vêm só os que mudaram.
+ * Se a contagem não bater no fim (algo foi apagado, ou a permissão mudou), baixa tudo.
+ */
+export async function loadTenant(tenantId: string, userId: string, version: number, base?: DbState | null): Promise<DbState> {
+  const since = (list: { updatedAt: string }[]) => {
+    const t = base ? newest(list) : 0;
+    return t ? new Date(t - OVERLAP_MS).toISOString() : null;
+  };
+  const clientsSince = since(base?.clients ?? []);
+  const appointmentsSince = since(base?.appointments ?? []);
+  const countOf = async (table: string) => {
+    const r = await supabase.from(table).select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId);
+    if (r.error) throw new RemoteError(r.error.message, r.error.code);
+    return r.count ?? 0;
+  };
+  const [tenant, settings, profile, professionals, services, clientRows, appointmentRows, blocks, expenseRows, members, invites, recurring, clientCount, appointmentCount] = await Promise.all([
     // '*': funciona antes e depois da migração do teste grátis (coluna trial).
     supabase.from('tenants').select('*').eq('id', tenantId).single(),
     supabase.from('tenant_settings').select('*').eq('tenant_id', tenantId).single(),
     supabase.from('profiles').select('full_name').eq('id', userId).maybeSingle(),
     supabase.from('professionals').select('id, tenant_id, name, active, specialties, color').eq('tenant_id', tenantId).order('created_at'),
     supabase.from('services').select('*').eq('tenant_id', tenantId).order('created_at'),
-    supabase.from('clients').select('*, client_sensitive_notes(sensitivities)').eq('tenant_id', tenantId),
-    supabase
-      .from('appointments')
-      .select('*, clients(full_name), professionals(name), appointment_status_history(from_status, to_status, changed_at)')
-      .eq('tenant_id', tenantId)
-      .order('start_at')
-      .order('changed_at', { referencedTable: 'appointment_status_history' })
-      .limit(5000),
-    supabase.from('time_blocks').select('*').eq('tenant_id', tenantId).order('start_at'),
-    supabase.from('expenses').select('*').eq('tenant_id', tenantId).order('spent_on', { ascending: false }),
-    supabase.from('tenant_members').select('user_id, tenant_id, role, professional_id, agenda_access, finance_access, professionals(name)').eq('tenant_id', tenantId),
+    allRows<ClientRow>((from, to) => {
+      const q = supabase.from('clients').select(CLIENT_COLUMNS, { count: 'exact' }).eq('tenant_id', tenantId);
+      return (clientsSince ? q.gte('updated_at', clientsSince) : q).order('created_at').order('id').range(from, to);
+    }),
+    allRows<AppointmentRow>((from, to) => {
+      const q = supabase.from('appointments').select(APPOINTMENT_COLUMNS, { count: 'exact' }).eq('tenant_id', tenantId);
+      return (appointmentsSince ? q.gte('updated_at', appointmentsSince) : q)
+        .order('created_at')
+        .order('id')
+        .order('changed_at', { referencedTable: 'appointment_status_history' })
+        .range(from, to);
+    }),
+    allRows<TimeBlockRow>((from, to) => supabase.from('time_blocks').select('*', { count: 'exact' }).eq('tenant_id', tenantId).order('start_at').order('id').range(from, to)),
+    allRows<ExpenseRow>((from, to) => supabase.from('expenses').select('*', { count: 'exact' }).eq('tenant_id', tenantId).order('created_at').order('id').range(from, to)),
+    supabase.from('tenant_members').select('*, professionals(name)').eq('tenant_id', tenantId),
     // Só a dona enxerga os convites (para as outras volta vazio).
     supabase.from('tenant_invites').select('*').eq('tenant_id', tenantId).is('accepted_at', null).order('created_at'),
     supabase.from('recurring_blocks').select('*').eq('tenant_id', tenantId).order('start_time'),
+    clientsSince ? countOf('clients') : null,
+    appointmentsSince ? countOf('appointments') : null,
   ]);
   const t = check(tenant);
   const s = check(settings) as TenantSettingsRow;
   const ownerName = (check(profile) as { full_name: string } | null)?.full_name || 'Minha conta';
+  const pros = (check(professionals) as ProfessionalRow[]).map(professionalFromRow);
+  const clients = mergeById(clientsSince ? (base?.clients ?? []) : [], clientRows.map(clientFromRow));
+  const changed = appointmentRows.map((r) => appointmentFromRow(r));
+  const merged = mergeById(appointmentsSince ? (base?.appointments ?? []) : [], changed);
+  if ((clientCount !== null && clientCount !== clients.length) || (appointmentCount !== null && appointmentCount !== merged.length)) {
+    return loadTenant(tenantId, userId, version);
+  }
+  // Os nomes vêm das listas: se a cliente ou a profissional mudou de nome, muda em todos os horários.
+  const clientName = new Map(clients.map((c) => [c.id, c.fullName]));
+  const proName = new Map(pros.map((p) => [p.id, p.name]));
+  const appointments = merged.map((a) => ({ ...a, clientName: clientName.get(a.clientId) ?? HIDDEN_CLIENT, professionalName: proName.get(a.professionalId) ?? a.professionalName }));
   return {
     version,
     tenants: [{ id: t.id, name: t.name, active: t.active, plan: t.plan, seats: t.seats, paidUntil: t.paid_until, trial: t.trial === true }],
     settings: [settingsFromRow(s, ownerName, logoUrl(s.logo_path, s.updated_at))],
-    professionals: (check(professionals) as ProfessionalRow[]).map(professionalFromRow),
+    professionals: pros,
     services: (check(services) as ServiceRow[]).map(serviceFromRow),
-    clients: (check(clients) as ClientRow[]).map(clientFromRow),
-    appointments: (check(appointments) as AppointmentRow[]).map(appointmentFromRow),
-    blocks: (check(blocks) as TimeBlockRow[]).map(blockFromRow),
-    expenses: (check(expenses) as ExpenseRow[]).map(expenseFromRow),
+    clients,
+    appointments,
+    blocks: blocks.map(blockFromRow),
+    expenses: expenseRows.map(expenseFromRow),
     // Antes de rodar a migração dos horários fixos a tabela não existe: segue sem eles.
     recurringBlocks: recurring.error ? [] : ((recurring.data ?? []) as RecurringBlockRow[]).map(recurringFromRow),
     alerts: [],
@@ -261,12 +368,15 @@ export async function saveAppointment(a: Appointment) {
 }
 
 /**
- * Alteração de um horário que já existe (status, pagamento). Usa UPDATE e não "upsert":
- * no upsert o banco confere bloqueios e limites como se fosse um horário novo.
+ * Alteração de um horário que já existe. Manda só o que mudou e só grava se o status no servidor
+ * ainda for o que a pessoa estava vendo: um aparelho desatualizado não desfaz o que outro já fez.
  */
-export async function updateAppointment(a: Appointment) {
-  const { id: _id, tenant_id: _t, source: _s, ...row } = appointmentToRow(a);
-  check(await supabase.from('appointments').update(row).eq('id', a.id).eq('tenant_id', a.tenantId));
+export async function updateAppointment(before: Appointment, after: Appointment) {
+  const { source: _s, ...patch } = changedColumns(appointmentToRow(before), appointmentToRow(after));
+  if (!Object.keys(patch).length) return;
+  const res = await supabase.from('appointments').update(patch).eq('id', after.id).eq('tenant_id', after.tenantId).eq('status', before.status).select('id');
+  if (!res.error && !res.data.length) throw new RemoteError('Este horário foi alterado em outro aparelho, ou você não tem mais permissão para mudar. Confira como ele está agora.', NOT_SAVED_CODE);
+  check(res);
 }
 
 /** LGPD: apaga nome, telefone e observações da cliente. Os atendimentos ficam anônimos. */
@@ -274,43 +384,46 @@ export async function anonymizeClient(clientId: string) {
   check(await supabase.rpc('anonymize_client', { client: clientId }));
 }
 
-export async function saveClient(c: Client, sensitivitiesChanged: boolean) {
-  check(await supabase.from('clients').upsert(clientToRow(c)));
-  if (sensitivitiesChanged) {
-    check(await supabase.from('client_sensitive_notes').upsert({ client_id: c.id, tenant_id: c.tenantId, sensitivities: c.sensitivities ?? '' }));
-  }
+async function saveSensitivities(c: Client) {
+  check(await supabase.from('client_sensitive_notes').upsert({ client_id: c.id, tenant_id: c.tenantId, sensitivities: c.sensitivities ?? '' }));
 }
 
-export async function saveServiceRow(s: Service) {
-  check(await supabase.from('services').upsert(serviceToRow(s)));
+/** `before` vazio = cliente nova. */
+export async function saveClient(before: Client | null, after: Client) {
+  if (!before) check(await supabase.from('clients').insert(clientToRow(after)));
+  else await updateRow('clients', after.id, clientToRow(before), clientToRow(after));
+  if ((before?.sensitivities ?? '') !== (after.sensitivities ?? '')) await saveSensitivities(after);
 }
 
-export async function saveProfessionalRow(p: Professional) {
-  check(await supabase.from('professionals').upsert(professionalToRow(p)));
+export async function saveServiceRow(before: Service | null, after: Service) {
+  if (!before) check(await supabase.from('services').insert(serviceToRow(after)));
+  else await updateRow('services', after.id, serviceToRow(before), serviceToRow(after));
+}
+
+export async function saveProfessionalRow(before: Professional | null, after: Professional) {
+  if (!before) check(await supabase.from('professionals').insert(professionalToRow(after)));
+  else await updateRow('professionals', after.id, professionalToRow(before), professionalToRow(after));
 }
 
 export async function insertBlock(b: TimeBlock) {
   check(await supabase.from('time_blocks').insert({ id: b.id, ...blockToRow(b) }));
 }
 
-export async function saveRecurringBlock(b: RecurringBlock) {
-  check(await supabase.from('recurring_blocks').upsert(recurringToRow(b)));
+export async function saveRecurringBlock(before: RecurringBlock | null, after: RecurringBlock) {
+  if (!before) check(await supabase.from('recurring_blocks').insert(recurringToRow(after)));
+  else await updateRow('recurring_blocks', after.id, recurringToRow(before), recurringToRow(after));
 }
 
-export async function deleteRecurringBlock(id: string) {
-  check(await supabase.from('recurring_blocks').delete().eq('id', id));
+async function deleteRow(table: string, id: string) {
+  await removed(table, id, await supabase.from(table).delete().eq('id', id).select('id'));
 }
+export const deleteRecurringBlock = (id: string) => deleteRow('recurring_blocks', id);
+export const deleteBlock = (id: string) => deleteRow('time_blocks', id);
+export const deleteExpense = (id: string) => deleteRow('expenses', id);
 
-export async function deleteBlock(id: string) {
-  check(await supabase.from('time_blocks').delete().eq('id', id));
-}
-
-export async function saveExpenseRow(e: Expense) {
-  check(await supabase.from('expenses').upsert(expenseToRow(e)));
-}
-
-export async function deleteExpense(id: string) {
-  check(await supabase.from('expenses').delete().eq('id', id));
+export async function saveExpenseRow(before: Expense | null, after: Expense) {
+  if (!before) check(await supabase.from('expenses').insert(expenseToRow(after)));
+  else await updateRow('expenses', after.id, expenseToRow(before), expenseToRow(after));
 }
 
 function base64ToBytes(b64: string): Uint8Array {
@@ -328,10 +441,10 @@ function base64ToBytes(b64: string): Uint8Array {
 }
 
 /**
- * Grava as configurações. A logo vai para o Storage (bucket "logos") e o nome da dona para profiles.
+ * Grava as configurações que mudaram. A logo vai para o Storage (bucket "logos") e o nome da dona para profiles.
  * Devolve a URL nova da logo quando ela muda.
  */
-export async function saveSettings(s: StoreSettings, userId: string, changed: { logo: boolean; ownerName: boolean }): Promise<string | undefined | null> {
+export async function saveSettings(before: StoreSettings, s: StoreSettings, userId: string, changed: { logo: boolean; ownerName: boolean }): Promise<string | undefined | null> {
   let logoPath: string | null | undefined;
   let newLogoUrl: string | undefined | null = null;
   if (changed.logo) {
@@ -348,7 +461,8 @@ export async function saveSettings(s: StoreSettings, userId: string, changed: { 
       newLogoUrl = undefined;
     }
   }
-  check(await supabase.from('tenant_settings').update({ ...settingsToRow(s), ...(logoPath !== undefined ? { logo_path: logoPath } : {}) }).eq('tenant_id', s.tenantId));
+  const patch = { ...changedColumns(settingsToRow(before), settingsToRow(s)), ...(logoPath !== undefined ? { logo_path: logoPath, updated_at: new Date().toISOString() } : {}) };
+  if (Object.keys(patch).length) saved(await supabase.from('tenant_settings').update(patch).eq('tenant_id', s.tenantId).select('tenant_id'));
   if (changed.ownerName) check(await supabase.from('profiles').upsert({ id: userId, full_name: s.ownerName }));
   return newLogoUrl;
 }
@@ -363,7 +477,7 @@ export async function setBookingSlug(tenantId: string, wanted: string): Promise<
 /** Página do link. null = link desligado, inexistente ou salão com plano parado. */
 export async function publicBookingPage(slug: string): Promise<PublicBookingPage | null> {
   const r = check(await supabase.rpc('public_booking_page', { slug })) as null | {
-    store_name: string; tagline: string; logo_path: string | null; updated_at: string; working_weekdays: number[]; max_days: number; auto_confirm: boolean;
+    store_name: string; tagline: string; logo_path: string | null; updated_at: string; working_weekdays: number[]; max_days: number; timezone?: string; auto_confirm: boolean;
     services: { id: string; name: string; duration_minutes: number; price_cents: number; description: string | null }[];
     professionals: { id: string; name: string }[];
   };
@@ -374,6 +488,7 @@ export async function publicBookingPage(slug: string): Promise<PublicBookingPage
     logoUrl: logoUrl(r.logo_path, r.updated_at),
     workingWeekdays: r.working_weekdays,
     maxDays: r.max_days,
+    timezone: r.timezone ?? 'America/Sao_Paulo',
     autoConfirm: r.auto_confirm,
     services: r.services.map((v) => ({ id: v.id, name: v.name, durationMinutes: v.duration_minutes, priceInCents: v.price_cents, description: v.description ?? undefined })),
     professionals: r.professionals,
@@ -398,12 +513,6 @@ export async function publicBook(input: { slug: string; serviceId: string; profe
     }),
   ) as { id: string; start_at: string; service_name: string; professional_name: string; price_cents: number; status: AppointmentStatus; store_name: string };
   return { id: r.id, startAt: r.start_at, serviceName: r.service_name, professionalName: r.professional_name, priceInCents: r.price_cents, status: r.status, storeName: r.store_name };
-}
-
-/** Horários marcados pelo link depois de `sinceIso` (para avisar a dona e atualizar a agenda). */
-export async function websiteBookingsSince(tenantId: string, sinceIso: string): Promise<number> {
-  const r = await supabase.from('appointments').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('source', 'website').gt('created_at', sinceIso);
-  return r.error ? 0 : (r.count ?? 0);
 }
 
 // Termos e privacidade (LGPD) ------------------------------------------------------

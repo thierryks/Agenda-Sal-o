@@ -89,6 +89,13 @@ export const categoryLabel: Record<ServiceCategory, string> = {
   manutencao: 'Manutenção',
   remocao: 'Remoção',
   sobrancelhas: 'Sobrancelhas',
+  cabelo: 'Cabelo',
+  unhas: 'Unhas',
+  maquiagem: 'Maquiagem',
+  estetica: 'Estética',
+  depilacao: 'Depilação',
+  massagem: 'Massagem',
+  outros: 'Outros',
 };
 
 const INACTIVE = new Set<AppointmentStatus>(['cancelled_by_client', 'cancelled_by_business', 'rescheduled', 'no_show']);
@@ -100,12 +107,14 @@ export function occupiesSchedule(status: AppointmentStatus): boolean {
 
 /** Próximos passos possíveis para cada status (etapa 2: mudar status do atendimento). */
 export const nextStatuses: Record<AppointmentStatus, AppointmentStatus[]> = {
-  pending_confirmation: ['confirmed', 'signal_pending', 'cancelled_by_client', 'cancelled_by_business', 'rescheduled'],
+  pending_confirmation: ['confirmed', 'signal_pending', 'no_show', 'cancelled_by_client', 'cancelled_by_business', 'rescheduled'],
   confirmed: ['in_progress', 'signal_pending', 'no_show', 'cancelled_by_client', 'cancelled_by_business', 'rescheduled'],
-  signal_pending: ['signal_paid', 'cancelled_by_client', 'cancelled_by_business', 'rescheduled'],
+  // Dá para dispensar o sinal: confirma sem ele.
+  signal_pending: ['signal_paid', 'confirmed', 'no_show', 'cancelled_by_client', 'cancelled_by_business', 'rescheduled'],
   signal_paid: ['in_progress', 'no_show', 'cancelled_by_client', 'cancelled_by_business', 'rescheduled'],
   in_progress: ['completed'],
-  completed: [],
+  // Concluiu sem querer: volta para "em atendimento" e apaga o pagamento registrado.
+  completed: ['in_progress'],
   cancelled_by_client: [],
   cancelled_by_business: [],
   no_show: [],
@@ -126,9 +135,16 @@ export const statusActionLabel: Partial<Record<AppointmentStatus, string>> = {
 
 export type SignalState = 'none' | 'paid' | 'pending';
 
+/** Dia em que o sinal foi recebido. Vazio = não foi pago. */
+export function signalPaidOn(a: Appointment): string | undefined {
+  if (a.signalInCents <= 0) return undefined;
+  return a.signalPaidAt ?? (a.history ?? []).find((h) => h.to === 'signal_paid')?.at;
+}
+
+/** Concluído conta como pago: o valor recebido no fim já inclui o sinal. */
 export function signalState(a: Appointment): SignalState {
   if (a.signalInCents <= 0) return 'none';
-  return a.status === 'signal_paid' || a.status === 'completed' || a.status === 'in_progress' ? 'paid' : 'pending';
+  return signalPaidOn(a) || a.status === 'signal_paid' || a.status === 'completed' ? 'paid' : 'pending';
 }
 
 export function endAtFor(startAt: string, service: Pick<Service, 'durationMinutes' | 'preparationIntervalMinutes'>): string {
@@ -192,7 +208,14 @@ export function timeToMinutes(t: string): number {
   return Number(h) * 60 + Number(m);
 }
 
-/** Lista de horários de início possíveis (de 15 em 15 min). */
+/** Próximo horário da grade da agenda (abertura + intervalo configurado), em minutos do dia. */
+export function nextSlotFrom(minute: number): number {
+  const open = timeToMinutes(studioSettings.openingTime);
+  const step = studioSettings.slotStepMinutes;
+  return open + Math.max(0, Math.ceil((minute - open) / step)) * step;
+}
+
+/** Lista de horários de início possíveis (conforme o intervalo configurado). */
 export function slotTimes(): string[] {
   const out: string[] = [];
   const open = timeToMinutes(studioSettings.openingTime);
@@ -482,19 +505,31 @@ export interface FinanceEntry {
   expenseId?: string;
 }
 
+/** O salão fica com o sinal quando a cliente falta ou cancela; devolve (ou usa no novo horário) nos outros casos. */
+function keepsSignal(status: AppointmentStatus): boolean {
+  return status !== 'cancelled_by_business' && status !== 'rescheduled';
+}
+
+/**
+ * O sinal entra no dia em que foi pago. Ao concluir, entra só o restante, para não contar duas vezes.
+ */
 export function financeSummary(appointments: Appointment[], expenses: Expense[], p: Period, todayKey: string) {
   const inP = appointments.filter((a) => inPeriod(dateKeyOf(a.startAt), p));
   const completed = inP.filter((a) => a.status === 'completed');
-  // Sinais já pagos de atendimentos que ainda não foram concluídos.
-  const signals = inP.filter((a) => a.status !== 'completed' && signalState(a) === 'paid');
+  const paidSignal = (a: Appointment) => (signalPaidOn(a) ? Math.min(a.signalInCents, a.status === 'completed' ? receivedFor(a) : a.signalInCents) : 0);
+  const rest = (a: Appointment) => receivedFor(a) - paidSignal(a);
+  const signals = appointments.filter((a) => {
+    const on = signalPaidOn(a);
+    return !!on && keepsSignal(a.status) && paidSignal(a) > 0 && inPeriod(dateKeyOf(on), p);
+  });
   const exp = expenses.filter((e) => inPeriod(e.date, p));
-  const income = completed.reduce((s, a) => s + receivedFor(a), 0);
-  const signalIncome = signals.reduce((s, a) => s + a.signalInCents, 0);
+  const income = completed.reduce((s, a) => s + rest(a), 0);
+  const signalIncome = signals.reduce((s, a) => s + paidSignal(a), 0);
   const expenseTotal = exp.reduce((s, e) => s + e.amountInCents, 0);
   const byMethod = new Map<PaymentMethod | 'nao_informado', number>();
   for (const a of completed) {
     const k = a.paymentMethod ?? 'nao_informado';
-    byMethod.set(k, (byMethod.get(k) ?? 0) + receivedFor(a));
+    byMethod.set(k, (byMethod.get(k) ?? 0) + rest(a));
   }
   const byCategory = new Map<ExpenseCategory, number>();
   for (const e of exp) byCategory.set(e.category, (byCategory.get(e.category) ?? 0) + e.amountInCents);
@@ -508,17 +543,17 @@ export function financeSummary(appointments: Appointment[], expenses: Expense[],
       kind: 'income' as const,
       date: a.startAt,
       title: a.clientName,
-      detail: `${a.serviceName} · ${a.paymentMethod ? paymentMethodLabel[a.paymentMethod] : 'forma não informada'}`,
-      amountInCents: receivedFor(a),
+      detail: `${a.serviceName} · ${a.paymentMethod ? paymentMethodLabel[a.paymentMethod] : 'forma não informada'}${paidSignal(a) ? ' · sem o sinal' : ''}`,
+      amountInCents: rest(a),
       appointmentId: a.id,
     })),
     ...signals.map((a) => ({
       id: `sig_${a.id}`,
       kind: 'signal' as const,
-      date: a.startAt,
+      date: signalPaidOn(a) ?? a.startAt,
       title: `Sinal · ${a.clientName}`,
       detail: a.serviceName,
-      amountInCents: a.signalInCents,
+      amountInCents: paidSignal(a),
       appointmentId: a.id,
     })),
     ...exp.map((e) => ({
@@ -538,7 +573,7 @@ export function financeSummary(appointments: Appointment[], expenses: Expense[],
     balance: income + signalIncome - expenseTotal,
     toReceive,
     completedCount: completed.length,
-    averageTicket: completed.length ? Math.round(income / completed.length) : 0,
+    averageTicket: completed.length ? Math.round(completed.reduce((s, a) => s + receivedFor(a), 0) / completed.length) : 0,
     byMethod: [...byMethod.entries()].sort((a, b) => b[1] - a[1]),
     byCategory: [...byCategory.entries()].sort((a, b) => b[1] - a[1]),
     entries,

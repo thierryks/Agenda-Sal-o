@@ -16,7 +16,8 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export default function NewAppointment() {
   const params = useLocalSearchParams<{ data?: string; hora?: string; profissional?: string; cliente?: string }>();
-  const { scoped, checkAvailability, createAppointment, bookableProfessionals: profs, settings } = useDb();
+  const { scoped, checkAvailability, createAppointment, bookableProfessionals: profs, settings, me } = useDb();
+  const showPrice = me.financeAccess !== 'none';
   const solo = settings.teamMode === 'solo';
   const today = todayKey();
   const nowMs = useNow();
@@ -56,6 +57,8 @@ export default function NewAppointment() {
     });
   }, [date, serviceId, scoped.services, professionalId, checkAvailability, nowMs]);
 
+  // Trocou o dia, o serviço ou a profissional e o horário escolhido não serve mais: precisa escolher outro.
+  const hourFree = !!hour && slots.some((x) => x.t === hour && x.free);
   const availability = service && professionalId && hour ? checkAvailability({ serviceId: service.id, professionalId, startAt: toIso(date, hour) }) : null;
   const conflicts = availability?.conflicts ?? [];
   const blocked = availability?.blocks ?? [];
@@ -66,7 +69,9 @@ export default function NewAppointment() {
     if (!serviceId) e.serviceId = 'Escolha o serviço.';
     if (!professionalId) e.professionalId = 'Escolha a profissional.';
     if (!hour) e.hour = 'Escolha o horário.';
-    if (status === 'signal_pending' && signal === 0) e.signal = 'Informe o valor do sinal pendente.';
+    else if (new Date(toIso(date, hour)).getTime() < nowMs) e.hour = 'Este horário já passou. Escolha outro.';
+    else if (!hourFree) e.hour = 'Este horário não está livre. Escolha outro.';
+    if ((status === 'signal_pending' || status === 'signal_paid') && signal === 0) e.signal = 'Informe o valor do sinal.';
     if (service && signal > service.priceInCents) e.signal = 'O sinal não pode ser maior que o valor do serviço.';
     setErrors(e);
     setFormError(null);
@@ -97,7 +102,7 @@ export default function NewAppointment() {
       </Field>
 
       <Field label="Serviço" error={errors.serviceId}>
-        <Select title="Escolha o serviço" placeholder="Escolha o serviço" value={serviceId} onChange={setServiceId} invalid={!!errors.serviceId} options={services.map((s) => ({ value: s.id, label: s.name, detail: `${duration(s.durationMinutes)} + ${s.preparationIntervalMinutes} min de preparo · ${money(s.priceInCents)}` }))} />
+        <Select title="Escolha o serviço" placeholder="Escolha o serviço" value={serviceId} onChange={setServiceId} invalid={!!errors.serviceId} options={services.map((s) => ({ value: s.id, label: s.name, detail: `${duration(s.durationMinutes)} + ${s.preparationIntervalMinutes} min de preparo${showPrice ? ` · ${money(s.priceInCents)}` : ''}` }))} />
       </Field>
 
       {!solo ? (
@@ -116,7 +121,7 @@ export default function NewAppointment() {
       <Field label="Horário" error={errors.hour} hint={!service ? 'Escolha o serviço para ver os horários livres.' : 'Horários apagados já estão ocupados (inclui o tempo de preparo).'}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {slots.map(({ t, free }) => {
-            const active = t === hour;
+            const active = t === hour && hourFree;
             return (
               <Pressable
                 key={t}
@@ -143,10 +148,13 @@ export default function NewAppointment() {
           {blocked.map((b) => `${b.reason}, das ${time(b.startAt)} às ${time(b.endAt)}.`).join(' ')}
         </Banner>
       ) : null}
-      {availability && service && conflicts.length === 0 && blocked.length === 0 ? (
+      {service && hour && !hourFree && conflicts.length === 0 && blocked.length === 0 ? (
+        <Banner tone="amber" title={`O horário das ${hour} não serve para esta escolha. Escolha outro horário.`} />
+      ) : null}
+      {availability && hourFree && service && conflicts.length === 0 && blocked.length === 0 ? (
         <Banner tone="sage" title="Horário livre.">
           <Text variant="small" style={{ color: colors.ink }}>
-            Termina às {time(availability.endAt)} ({duration(service.durationMinutes)} + {service.preparationIntervalMinutes} min de preparo). Valor: {money(service.priceInCents)}.
+            Termina às {time(availability.endAt)} ({duration(service.durationMinutes)} + {service.preparationIntervalMinutes} min de preparo).{showPrice ? ` Valor: ${money(service.priceInCents)}.` : ''}
           </Text>
         </Banner>
       ) : null}

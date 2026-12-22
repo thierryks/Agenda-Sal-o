@@ -1,4 +1,4 @@
-import type { AgendaAccess, FinanceAccess, PlanId } from './types';
+import type { AgendaAccess, ClientsAccess, FinanceAccess, PlanId } from './types';
 
 // Valores de exemplo, usados até o administrador salvar os preços no painel (aba Configurações).
 // Não há cobrança dentro do app: a cliente paga por fora (Pix, transferência) e
@@ -54,4 +54,9 @@ export const financeAccessLabel: Record<FinanceAccess, { label: string; detail: 
   none: { label: 'Não vê o financeiro', detail: 'Valores e relatórios ficam escondidos.' },
   own: { label: 'Só o que ela atendeu', detail: 'Vê as próprias entradas, sem despesas do salão.' },
   all: { label: 'Financeiro do salão', detail: 'Vê tudo: entradas, despesas e relatórios.' },
+};
+
+export const clientsAccessLabel: Record<ClientsAccess, { label: string; detail: string }> = {
+  own: { label: 'Só as clientes dela', detail: 'Vê a ficha de quem ela atende ou cadastrou.' },
+  all: { label: 'Todas as clientes', detail: 'Vê telefone, observações e alergias de todas.' },
 };
