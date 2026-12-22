@@ -2,6 +2,7 @@
 // quando a pessoa entra com uma conta de verdade (e-mail e senha).
 import type { ActivationCode, AdminTenant, AppConfig, Appointment, AppointmentStatus, PlanEvent, PublicBookingPage, PublicBookingResult, Client, DbState, Expense, Invite, Member, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
 import type { LegalInfo } from '@/lib/legal';
+import type { CaptionRequest } from '@/lib/posts';
 import { supabase } from './client';
 import {
   recurringFromRow,
@@ -435,4 +436,27 @@ export async function publicLegalInfo(): Promise<LegalInfo | null> {
 
 export async function adminUpdateLegal(info: Pick<LegalInfo, 'legalName' | 'legalDocument' | 'privacyEmail'>) {
   check(await supabase.rpc('admin_update_legal', { cfg: { legal_name: info.legalName, legal_document: info.legalDocument, privacy_email: info.privacyEmail } }));
+}
+
+// Legenda dos posts (IA) -------------------------------------------------------------
+
+export interface AiUsage {
+  used: number;
+  limit: number;
+}
+
+/** Quantas legendas o salão já gerou hoje. null = não deu para saber (ex.: migração ainda não rodou). */
+export async function captionUsage(tenantId: string): Promise<AiUsage | null> {
+  const r = await supabase.rpc('ai_usage_today', { tenant: tenantId, kind: 'legenda' });
+  return r.error ? null : (r.data as AiUsage);
+}
+
+/** Pede a legenda para a função gerar-legenda (Groq). */
+export async function generateCaption(tenantId: string, input: CaptionRequest): Promise<AiUsage & { caption: string }> {
+  const r = await supabase.functions.invoke('gerar-legenda', { body: { tenantId, ...input } });
+  if (!r.error) return r.data as AiUsage & { caption: string };
+  // Nos erros da função, a frase para mostrar vem no corpo da resposta.
+  const res = (r.error as { context?: unknown }).context;
+  const body = res instanceof Response ? await res.json().catch(() => null) : null;
+  throw new RemoteError(typeof body?.error === 'string' ? body.error : 'Não deu para gerar a legenda agora. Você pode usar o texto abaixo ou tentar de novo.');
 }

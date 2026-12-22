@@ -11,11 +11,15 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@supabase/supabase-js": "^2.120.1",
     "expo": "~58.1.4",
+    "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",
     "expo-font": "~58.0.12",
     "expo-image-picker": "~58.0.10",
+    "expo-linear-gradient": "~58.0.4",
     "expo-linking": "~58.0.17",
+    "expo-media-library": "~58.0.15",
     "expo-router": "~58.1.1",
+    "expo-sharing": "~58.0.24",
     "expo-status-bar": "~58.0.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -23,6 +27,7 @@
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
     "react-native-url-polyfill": "^4.0.0",
+    "react-native-view-shot": "6.1.1",
     "react-native-web": "~0.21.4"
   },
   "devDependencies": {
