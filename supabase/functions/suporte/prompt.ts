@@ -12,7 +12,7 @@ export function systemPrompt(question: string, history: Turn[], isOwner: boolean
   const topics = fromQuestion.length ? fromQuestion : relatedTopics(history.map((t) => t.text).join(' '), 2);
   const guide = topics.map((t) => `[${t.id}] ${t.question}${t.ownerOnly ? ' (só a dona)' : ''}: ${t.steps.join(' ')}`).join('\n');
   return [
-    'Você é a assistente de suporte do app Agenda de Salão, usado por salões de beleza.',
+    'Você é a assistente de suporte do app Agenda Mágica, usado por salões de beleza.',
     'Responda em português do Brasil, simples e direto, em no máximo 3 frases curtas. Sem markdown e sem links.',
     'Use só o GUIA abaixo. Nunca invente telas, botões, preços ou prazos. Você não vê os dados do salão nem altera nada.',
     'Se o guia não responder, se for defeito, pagamento ou código, diga em uma frase que o suporte resolve pelo WhatsApp e termine com [humano].',

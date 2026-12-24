@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Agenda de Salão",
+    "name": "Agenda Mágica",
     "slug": "leticia-mariana-beauty",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -12,7 +12,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#f9f8f4",
+        "backgroundColor": "#5a3a1e",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -24,10 +24,10 @@
     "web": {
       "favicon": "./assets/favicon.png",
       "output": "single",
-      "name": "Agenda de Salão",
-      "shortName": "Agenda",
-      "themeColor": "#f9f8f4",
-      "backgroundColor": "#f9f8f4",
+      "name": "Agenda Mágica",
+      "shortName": "Agenda Mágica",
+      "themeColor": "#faf7f0",
+      "backgroundColor": "#faf7f0",
       "lang": "pt-BR"
     },
     "plugins": [
@@ -49,7 +49,7 @@
       ]
     ],
     "scheme": "lmbeauty",
-    "backgroundColor": "#f9f8f4",
+    "backgroundColor": "#faf7f0",
     "experiments": {
       "reactCompiler": true
     }

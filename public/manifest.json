@@ -1,6 +1,6 @@
 {
-  "name": "Agenda de Salão",
-  "short_name": "Agenda",
+  "name": "Agenda Mágica",
+  "short_name": "Agenda Mágica",
   "description": "Agenda, clientes e financeiro do salão.",
   "lang": "pt-BR",
   "dir": "ltr",
@@ -8,8 +8,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f9f8f4",
-  "theme_color": "#f9f8f4",
+  "background_color": "#faf7f0",
+  "theme_color": "#faf7f0",
   "icons": [
     {
       "src": "/icon-192.png",

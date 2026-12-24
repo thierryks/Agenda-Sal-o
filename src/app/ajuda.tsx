@@ -86,7 +86,7 @@ export default function HelpScreen() {
         onContentSizeChange={() => messages.length > 0 && scroller.current?.scrollToEnd({ animated: true })}
       >
         <Bubble from="support">
-          <Text variant="small" style={{ color: colors.ink }}>Olá! Sou a assistente da Agenda de Salão. Escolha uma dúvida ou escreva a sua.</Text>
+          <Text variant="small" style={{ color: colors.ink }}>Olá! Sou a assistente da Agenda Mágica. Escolha uma dúvida ou escreva a sua.</Text>
         </Bubble>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {suggestions.map((t) => (

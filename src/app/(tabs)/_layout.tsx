@@ -21,7 +21,7 @@ export default function TabsLayout() {
         tabBarActiveTintColor: colors.brown,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line, height: 64 + insets.bottom, paddingTop: 4, paddingBottom: Math.max(insets.bottom, 6) },
-        tabBarLabelStyle: { fontFamily: fonts.sansMedium, fontSize: fs(11), lineHeight: fs(16) },
+        tabBarLabelStyle: { fontFamily: fonts.button, fontSize: fs(11), lineHeight: fs(16) },
         sceneStyle: { backgroundColor: colors.background },
         // Abas ficam congeladas quando não estão na tela: menos trabalho ao navegar.
         freezeOnBlur: true,
