@@ -1,4 +1,4 @@
-// Termos de Uso e Política de Privacidade do Agenda de Salão (LGPD, Lei 13.709/2018).
+// Termos de Uso e Política de Privacidade da Agenda Mágica (LGPD, Lei 13.709/2018).
 //
 // Ao mudar qualquer texto que altere direitos ou deveres, troque a versão (data AAAA-MM-DD).
 // Quem já aceitou a versão anterior vê a tela de aceite de novo no próximo acesso.
@@ -46,7 +46,7 @@ function formatWhatsapp(digits: string): string {
 }
 
 function who(info: LegalInfo) {
-  const name = info.legalName.trim() || 'Agenda de Salão';
+  const name = info.legalName.trim() || 'Agenda Mágica';
   const id = info.legalDocument.trim();
   const controller = id ? `${name}, inscrito(a) sob o CPF/CNPJ nº ${id}` : name;
   const channels: string[] = [];
@@ -63,14 +63,14 @@ export function termsOfUse(info: LegalInfo): LegalDoc {
     title: 'Termos de Uso',
     version: TERMS_VERSION,
     intro: [
-      `Estes Termos de Uso regulam o uso do aplicativo Agenda de Salão (site, aplicativo para celular e painel), fornecido por ${controller} ("nós").`,
+      `Estes Termos de Uso regulam o uso do aplicativo Agenda Mágica (site, aplicativo para celular e painel), fornecido por ${controller} ("nós").`,
       'Ao criar a conta e marcar a caixa de aceite, você declara que leu, entendeu e concorda com estes Termos e com a Política de Privacidade. Se não concordar, não use o app.',
     ],
     sections: [
       {
         title: '1. O que é o app',
         body: [
-          'O Agenda de Salão é uma ferramenta para salões de beleza, estúdios e profissionais autônomos organizarem agenda, clientes, serviços, equipe, financeiro, lembretes por WhatsApp e agendamento pelo link.',
+          'A Agenda Mágica é uma ferramenta para salões de beleza, estúdios e profissionais autônomos organizarem agenda, clientes, serviços, equipe, financeiro, lembretes por WhatsApp e agendamento pelo link.',
           'O app é uma ferramenta de gestão. Não prestamos os serviços de beleza, não intermediamos pagamentos entre o salão e as clientes e não respondemos pelo atendimento feito pelo salão.',
         ],
       },
@@ -106,7 +106,7 @@ export function termsOfUse(info: LegalInfo): LegalDoc {
           'O salão cadastra no app dados das próprias clientes (nome, telefone, histórico de atendimentos, observações e, se quiser, alergias e cuidados). Em relação a esses dados, o salão é o CONTROLADOR e nós somos OPERADORES (arts. 5º, VI e VII, e 39 da LGPD): tratamos esses dados apenas para fazer o app funcionar, seguindo as instruções do salão.',
           'Por isso, o salão se compromete a:',
           '• coletar só os dados necessários para o atendimento e ter uma base legal para isso (por exemplo, execução do serviço contratado pela cliente ou consentimento);',
-          '• informar às clientes que usa o Agenda de Salão para guardar os dados e como elas podem exercer seus direitos;',
+          '• informar às clientes que usa a Agenda Mágica para guardar os dados e como elas podem exercer seus direitos;',
           '• tratar com cuidado especial dados de saúde, como alergias (dado pessoal sensível, art. 11 da LGPD), registrando-os só quando necessário para a segurança da cliente no atendimento e, de preferência, com o consentimento dela;',
           '• responder aos pedidos das clientes (acesso, correção, exclusão), usando as ferramentas do app ou pedindo ajuda para a gente;',
           '• não cadastrar dados de crianças e adolescentes sem o consentimento de um dos pais ou responsável (art. 14 da LGPD);',
@@ -143,7 +143,7 @@ export function termsOfUse(info: LegalInfo): LegalDoc {
       {
         title: '9. Propriedade intelectual',
         body: [
-          'O app, a marca Agenda de Salão, o código e o design são nossos. Você recebe uma licença pessoal, intransferível e não exclusiva para usar o app enquanto tiver um plano ativo.',
+          'O app, a marca Agenda Mágica, o código e o design são nossos. Você recebe uma licença pessoal, intransferível e não exclusiva para usar o app enquanto tiver um plano ativo.',
           'Os dados que você cadastra são seus (e das suas clientes). Você pode exportá-los e pedir a exclusão a qualquer momento, como explicado na Política de Privacidade.',
         ],
       },
@@ -179,7 +179,7 @@ export function privacyPolicy(info: LegalInfo): LegalDoc {
     title: 'Política de Privacidade',
     version: PRIVACY_VERSION,
     intro: [
-      `Esta Política explica, de forma simples, como ${controller} ("nós") coleta, usa, guarda e protege dados pessoais no aplicativo Agenda de Salão, de acordo com a Lei Geral de Proteção de Dados Pessoais (LGPD, Lei 13.709/2018).`,
+      `Esta Política explica, de forma simples, como ${controller} ("nós") coleta, usa, guarda e protege dados pessoais no aplicativo Agenda Mágica, de acordo com a Lei Geral de Proteção de Dados Pessoais (LGPD, Lei 13.709/2018).`,
     ],
     sections: [
       {
@@ -307,5 +307,5 @@ export function privacyPolicy(info: LegalInfo): LegalDoc {
 
 /** Aviso curto da página pública de agendamento (a cliente do salão não tem conta). */
 export function bookingPrivacyNotice(storeName: string): string {
-  return `Ao enviar, você concorda que ${storeName || 'o salão'} use seu nome e WhatsApp para marcar e confirmar este horário e falar com você sobre o atendimento. O salão é o responsável por esses dados e usa o Agenda de Salão para guardá-los.`;
+  return `Ao enviar, você concorda que ${storeName || 'o salão'} use seu nome e WhatsApp para marcar e confirmar este horário e falar com você sobre o atendimento. O salão é o responsável por esses dados e usa a Agenda Mágica para guardá-los.`;
 }

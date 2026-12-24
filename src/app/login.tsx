@@ -209,9 +209,9 @@ export default function LoginScreen() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
         <View style={{ width: '100%', maxWidth: 400, alignSelf: 'center', gap: 20 }}>
-          <View style={{ alignItems: 'center', backgroundColor: colors.sand, borderRadius: 20, paddingVertical: 28, gap: 6 }}>
+          <View style={{ alignItems: 'center', paddingVertical: 12, gap: 10 }}>
             <AppBrand />
-            <Text variant="small" style={{ marginTop: 6, textAlign: 'center', paddingHorizontal: 16 }}>Agenda, clientes e financeiro do seu salão num só lugar.</Text>
+            <Text variant="small" style={{ textAlign: 'center', maxWidth: 240 }}>Seu salão mais organizado, produtivo e sempre à frente!</Text>
           </View>
 
           <AccountLogin />

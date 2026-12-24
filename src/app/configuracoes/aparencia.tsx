@@ -15,7 +15,7 @@ const SCALES = [
   { value: '1.2', label: 'Muito maior' },
 ];
 
-const TEXT_PRESETS = ['#2f261f', '#1f1f1f', '#3b2f4a', '#2b3a2f', '#4a2f35'];
+const TEXT_PRESETS = ['#352213', '#1f1f1f', '#3b2f4a', '#2b3a2f', '#4a2f35'];
 const ACCENT_PRESETS = ['#d4af37', '#c98b8b', '#9fb38a', '#a594d1', '#b8975a', '#e08e6d'];
 
 function ColorField({ label, hint, value, presets, onApply, onClear }: { label: string; hint: string; value?: string; presets: string[]; onApply: (hex: string) => void; onClear: () => void }) {

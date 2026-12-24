@@ -27,7 +27,7 @@ export function TabScreen({ children, overlay }: { children: ReactNode; overlay?
           </Pressable>
           <Pressable onPress={() => router.navigate('/mais')} accessibilityLabel="Conta e configurações">
             <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.brown, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ fontFamily: fonts.display, color: colors.background, fontSize: fs(13), letterSpacing: 1 }}>{initials((me.isOwner ? settings.ownerName : me.name) || settings.ownerName)}</Text>
+              <Text style={{ fontFamily: fonts.displaySemibold, color: colors.background, fontSize: fs(13), letterSpacing: 0.5 }}>{initials((me.isOwner ? settings.ownerName : me.name) || settings.ownerName)}</Text>
             </View>
           </Pressable>
         </View>

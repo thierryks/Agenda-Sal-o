@@ -113,7 +113,7 @@ export default function MoreScreen() {
         <Button label="Sair" icon="log-out" variant="ghost" onPress={signOut} />
       )}
 
-      <Text variant="caption" style={{ textAlign: 'center', marginTop: 8 }}>Agenda de Salão</Text>
+      <Text variant="caption" style={{ textAlign: 'center', marginTop: 8 }}>Agenda Mágica</Text>
 
     </TabScreen>
   );

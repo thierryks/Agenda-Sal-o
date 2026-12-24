@@ -115,7 +115,7 @@ export default function PrivacySettings() {
             label="Enviar pedido por e-mail"
             icon="mail"
             variant="secondary"
-            onPress={() => Linking.openURL(`mailto:${info.privacyEmail}?subject=${encodeURIComponent('Pedido LGPD - Agenda de Salão')}&body=${encodeURIComponent(requestText)}`)}
+            onPress={() => Linking.openURL(`mailto:${info.privacyEmail}?subject=${encodeURIComponent('Pedido LGPD - Agenda Mágica')}&body=${encodeURIComponent(requestText)}`)}
           />
         ) : null}
         {canWhatsapp ? (

@@ -44,6 +44,6 @@ export function supportWhatsappUrl(phone: string, text: string): string {
 
 export function supportMessage(storeName: string, question: string): string {
   const store = storeName.trim();
-  const intro = `Olá! ${store ? `Sou do salão ${store} e preciso` : 'Preciso'} de ajuda na Agenda de Salão.`;
+  const intro = `Olá! ${store ? `Sou do salão ${store} e preciso` : 'Preciso'} de ajuda na Agenda Mágica.`;
   return question.trim() ? `${intro}\n\nMinha dúvida: ${question.trim()}` : intro;
 }
