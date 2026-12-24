@@ -23,7 +23,9 @@ services:
         value: DENY
       - path: /*
         name: Content-Security-Policy
-        value: "frame-ancestors 'none'"
+        # Só roda código do próprio app, e só conversa com o próprio site e com o Supabase.
+        # Trocou o projeto do Supabase ou incluiu outro serviço no app? Atualize os endereços aqui.
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://kernfuritiforopstyuv.supabase.co; connect-src 'self' data: blob: https://kernfuritiforopstyuv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
       - path: /*
         name: X-Content-Type-Options
         value: nosniff

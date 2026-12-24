@@ -234,6 +234,53 @@ reset role;
 update tenants set paid_until = now() + interval '30 days' where id = '10000000-0000-0000-0000-000000000001';
 select set_config('lm.plan_change', '', false);
 
+\echo --- código de ativação e registro de segurança
+insert into app_admins (user_id) values ('00000000-0000-0000-0000-0000000000a3');
+insert into auth.sessions (id, user_id, user_agent, ip) values
+  ('70000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a3', 'Navegador da dona do sistema', '1.1.1.1'),
+  ('70000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000a3', 'Outro aparelho', '9.9.9.9'),
+  ('70000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000b1', 'Conta comum', '1.1.1.1');
+create table t.codigos (n serial, code text);
+grant select, insert on t.codigos to authenticated; grant usage on sequence t.codigos_n_seq to authenticated;
+set role authenticated;
+select set_config('request.headers', '{"x-forwarded-for":"3.3.3.3"}', false);
+select t.entra('a3');
+insert into t.codigos (code) select admin_create_code('equipe', 4, 30, '') from generate_series(1, 3);
+select admin_cancel_code((select code from t.codigos where n = 3));
+select admin_renew('10000000-0000-0000-0000-000000000002', 5);
+select admin_update_config('{"seller_name":"Suporte"}');
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a3","session_id":"70000000-0000-0000-0000-000000000001"}', false);
+select t.ok((select array_agg(device || ' ' || ip || ' ' || mine order by device) from admin_security_events() where kind = 'admin_login') = '{"Navegador da dona do sistema 1.1.1.1 true","Outro aparelho 9.9.9.9 false"}', 'anota só as entradas do administrador e reconhece este aparelho');
+select t.ok((select array_agg(distinct kind order by kind) from admin_security_events() where kind <> 'admin_login') @> '{admin_added,code_cancelled,code_created,config_changed,plan_renew}', 'anota as ações do painel');
+select t.recusa('select * from security_events', 'permission denied', 'ninguém lê o registro direto');
+select t.recusa('delete from security_events', 'permission denied', 'nem apaga');
+select t.entra('a1');
+select t.recusa('select * from admin_security_events()', 'administrador', 'a dona do salão não vê o registro do sistema');
+select t.recusa($$select apply_code('10000000-0000-0000-0000-000000000001', 'AAAA2222')$$, 'permission denied', 'não pula o limite de tentativas');
+select t.recusa($$select apply_code_new_store('x', 'x', 'AAAA2222')$$, 'permission denied', 'nem criando salão');
+select t.recusa($$select redeem_code('10000000-0000-0000-0000-000000000001', 'AAAA2222')$$, 'O app foi atualizado', 'o caminho antigo não aceita código');
+select t.ok(activate_code('10000000-0000-0000-0000-000000000001', 'AAAA2222') ->> 'error' like 'Código de ativação não encontrado%', 'avisa quando o código não existe');
+select t.ok((activate_code('10000000-0000-0000-0000-000000000001', (select code from t.codigos where n = 1)) ->> 'until')::timestamptz > now() + interval '30 days', 'código certo funciona depois de um erro');
+select t.recusa($$select activate_code('10000000-0000-0000-0000-000000000001', (select code from t.codigos where n = 1))$$, 'já foi usado', 'o mesmo código não vale duas vezes');
+select activate_code('10000000-0000-0000-0000-000000000001', 'AAAA222' || g) from generate_series(3, 9) g;
+select t.ok(activate_code('10000000-0000-0000-0000-000000000001', (select code from t.codigos where n = 2)) ->> 'error' like 'Muitas tentativas%', 'depois de 8 erros, nem o código certo passa');
+select t.ok(create_store_with_code('Novo', 'Dona', (select code from t.codigos where n = 2)) ->> 'error' like 'Muitas tentativas%', 'nem pelo cadastro de salão');
+select t.entra('a2');
+select t.recusa($$select activate_code('10000000-0000-0000-0000-000000000001', (select code from t.codigos where n = 2))$$, 'Só a dona', 'a equipe não ativa código');
+select t.entra('b1');
+select t.ok((activate_code('10000000-0000-0000-0000-000000000002', (select code from t.codigos where n = 2)) ->> 'until') is not null, 'outra conta continua ativando');
+reset role;
+select t.ok((select count(*) from security_events where kind = 'code_locked' and detail = 'dona@x.com') = 1, 'o bloqueio fica anotado uma vez');
+insert into code_attempts (user_id, source_hash) select '00000000-0000-0000-0000-0000000000a2', (select max(source_hash) from code_attempts) from generate_series(1, 12);
+set role authenticated;
+select t.ok(create_store_with_code('Novo', 'Outra', 'AAAA2222') ->> 'error' like 'Muitas tentativas%', 'a mesma conexão para mesmo trocando de conta');
+reset role;
+update code_attempts set created_at = now() - interval '2 hours';
+set role authenticated;
+select t.entra('a1');
+select t.ok(activate_code('10000000-0000-0000-0000-000000000001', 'AAAA2222') ->> 'error' like 'Código de ativação não encontrado%', 'uma hora depois pode tentar de novo');
+reset role;
+
 \echo --- link de agendamento
 create function t.marca(dia int, n int, tel text) returns void language sql as $$
   select public_book('salao-a', '40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001',

@@ -45,8 +45,8 @@ function Finish({ draft }: { draft: PostDraft }) {
         made = await capturePost(canvas, POST_HEIGHT[format]);
         if (alive) setImage(made);
         else if (made.blob) URL.revokeObjectURL(made.uri);
-      } catch (err) {
-        if (alive) setImageError(err instanceof Error ? err.message : 'Não deu para gerar a imagem.');
+      } catch {
+        if (alive) setImageError('Não deu para gerar a imagem.');
       }
     }, 400);
     return () => {

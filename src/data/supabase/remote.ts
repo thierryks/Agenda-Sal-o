@@ -1,6 +1,7 @@
 // Leitura e gravação no Supabase. A camada de dados (store.tsx) chama estas funções
 // quando a pessoa entra com uma conta de verdade (e-mail e senha).
-import type { ActivationCode, AdminTenant, AppConfig, Appointment, AppointmentStatus, PlanEvent, PublicBookingPage, PublicBookingResult, Client, DbState, Expense, Invite, Member, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
+import type { ActivationCode, AdminTenant, AppConfig, Appointment, AppointmentStatus, PlanEvent, PublicBookingPage, PublicBookingResult, Client, DbState, Expense, Invite, Member, PlanId, Professional, RecurringBlock, SecurityEvent, Service, StoreSettings, TimeBlock } from '@/lib/types';
+import { OFFLINE_RE, SERVER_ERROR_CODE } from '@/lib/errors';
 import type { LegalInfo } from '@/lib/legal';
 import type { CaptionRequest } from '@/lib/posts';
 import { supabase } from './client';
@@ -41,18 +42,21 @@ import {
 export const HIDDEN_CLIENT = 'Cliente de outra profissional';
 
 export class RemoteError extends Error {
+  /** A frase foi escrita no app ou nas nossas funções, e pode aparecer na tela como está. */
+  readonly ours: boolean;
   constructor(
     message: string,
     public code?: string,
   ) {
     super(message);
+    this.ours = (!code || code === NOT_SAVED_CODE || code === OVERLAP_ERROR_CODE) && !OFFLINE_RE.test(message);
   }
 }
 
 function check<T>(res: { data: T | null; error: { message: string; code?: string } | null }): T {
   if (res.error) {
     if (res.error.code === OVERLAP_ERROR_CODE) throw new RemoteError('Este horário acabou de ser ocupado ou bloqueado em outro aparelho.', res.error.code);
-    throw new RemoteError(res.error.message, res.error.code);
+    throw new RemoteError(res.error.message, res.error.code || SERVER_ERROR_CODE);
   }
   return res.data as T;
 }
@@ -109,13 +113,20 @@ export async function tenantVersion(tenantId: string): Promise<string | null | u
   return check(r) as string | null;
 }
 
+/** O banco devolve o erro do código (em vez de falhar) para conseguir contar as tentativas. */
+function codeResult(res: Parameters<typeof check>[0]) {
+  const r = check(res) as { error?: string; until: string; tenant: string };
+  if (r.error) throw new RemoteError(r.error);
+  return r;
+}
+
 export async function createStore(storeName: string, ownerName: string, code: string): Promise<string> {
-  return check(await supabase.rpc('create_tenant_with_code', { store_name: storeName, owner_name: ownerName, code_text: code })) as string;
+  return codeResult(await supabase.rpc('create_store_with_code', { store_name: storeName, owner_name: ownerName, code_text: code })).tenant;
 }
 
 /** Ativa um código num salão que já existe. Devolve a nova validade. */
 export async function redeemCode(tenantId: string, code: string): Promise<string> {
-  return check(await supabase.rpc('redeem_code', { t: tenantId, code_text: code })) as string;
+  return codeResult(await supabase.rpc('activate_code', { t: tenantId, code_text: code })).until;
 }
 
 export async function isAdmin(): Promise<boolean> {
@@ -215,6 +226,14 @@ export async function adminTenantEvents(tenantId: string): Promise<PlanEvent[]> 
     id: string; kind: PlanEvent['kind']; detail: string; created_at: string;
   }[];
   return rows.map((r) => ({ id: r.id, kind: r.kind, detail: r.detail, createdAt: r.created_at }));
+}
+
+/** Entradas do administrador e ações do painel, as mais novas primeiro. */
+export async function adminSecurityEvents(): Promise<SecurityEvent[]> {
+  const rows = check(await supabase.rpc('admin_security_events')) as unknown as {
+    id: string; kind: string; detail: string; device: string | null; ip: string | null; created_at: string; mine: boolean;
+  }[];
+  return rows.map((r) => ({ id: r.id, kind: r.kind, detail: r.detail, device: r.device, ip: r.ip, createdAt: r.created_at, mine: r.mine }));
 }
 
 export async function createInvite(i: Omit<Invite, 'id' | 'createdAt'> & { id: string }) {
@@ -329,7 +348,7 @@ export async function loadTenant(tenantId: string, userId: string, version: numb
   const appointmentsSince = since(base?.appointments ?? []);
   const countOf = async (table: string) => {
     const r = await supabase.from(table).select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId);
-    if (r.error) throw new RemoteError(r.error.message, r.error.code);
+    if (r.error) throw new RemoteError(r.error.message, r.error.code || SERVER_ERROR_CODE);
     return r.count ?? 0;
   };
   const [tenant, settings, profile, professionals, services, clientRows, changedRows, blocks, expenseRows, members, invites, recurring, clientCount, appointmentCount] = await Promise.all([
