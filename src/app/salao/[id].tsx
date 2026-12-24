@@ -7,9 +7,9 @@ import { PlanPicker } from '@/components/PlanPicker';
 import { Badge, Banner, Button, Card, CardHeader, ChipGroup, ConfirmDialog, Field, Input, Screen, Text } from '@/components/ui';
 import { friendlyError, PLAN_WARNING_DAYS, useDb, useNow } from '@/data/store';
 import { dateKeyOf, mediumDate, money } from '@/lib/format';
-import { planLabel, planPrice } from '@/lib/plans';
+import { activeSubscription, payMethodLabel, paymentStatusLabel, planLabel, planPrice } from '@/lib/plans';
 import { colors } from '@/lib/theme';
-import type { AdminTenant, PlanEvent, PlanId } from '@/lib/types';
+import type { AdminTenant, Billing, PlanEvent, PlanId } from '@/lib/types';
 
 const DAY = 86_400_000;
 const RENEW_OPTIONS = [
@@ -25,6 +25,8 @@ const eventInfo: Record<PlanEvent['kind'], { label: string; icon: ComponentProps
   plan: { label: 'Plano alterado', icon: 'users', color: colors.brown },
   suspend: { label: 'Suspenso', icon: 'pause-circle', color: colors.clay },
   reactivate: { label: 'Reativado', icon: 'play-circle', color: colors.sage },
+  payment: { label: 'Pagamento pelo app', icon: 'dollar-sign', color: colors.sage },
+  refund: { label: 'Pagamento devolvido', icon: 'corner-up-left', color: colors.clay },
 };
 
 function when(iso: string) {
@@ -38,6 +40,7 @@ export default function AdminTenantScreen() {
   const now = useNow();
   const [tenant, setTenant] = useState<AdminTenant | null | undefined>(undefined);
   const [events, setEvents] = useState<PlanEvent[]>([]);
+  const [bills, setBills] = useState<Billing | null>(null);
   const [version, setVersion] = useState(0);
   const reload = () => setVersion((v) => v + 1);
 
@@ -60,6 +63,8 @@ export default function AdminTenantScreen() {
         setEvents(ev);
       })
       .catch((err) => alive && setError(friendlyError(err)));
+    // Separado: antes da migração dos pagamentos esta parte só não aparece.
+    admin.billing(id).then((b) => alive && setBills(b)).catch(() => {});
     return () => {
       alive = false;
     };
@@ -81,6 +86,7 @@ export default function AdminTenantScreen() {
   }
 
   const t = tenant;
+  const subscription = bills ? activeSubscription(bills) : undefined;
   const until = t.paidUntil ? new Date(t.paidUntil).getTime() : NaN;
   const left = Number.isFinite(until) ? Math.ceil((until - now) / DAY) : -1;
   const n = Number(renewDays);
@@ -168,6 +174,28 @@ export default function AdminTenantScreen() {
           }
         />
       </Card>
+
+      {bills?.orders.length ? (
+        <Card style={{ gap: 10 }}>
+          <CardHeader title="Pagamentos pelo app" />
+          {subscription ? (
+            <Text variant="small">
+              Assinatura no cartão {subscription.status === 'paused' ? 'pausada' : 'ativa'}: {planLabel[subscription.plan]}, {subscription.seats} {subscription.seats === 1 ? 'pessoa' : 'pessoas'}, {money(subscription.amountInCents)}/mês. Cada cobrança volta o salão para este plano, e suspender o acesso não para a cobrança: cancele a assinatura no Mercado Pago.
+            </Text>
+          ) : null}
+          {bills.payments.length === 0 ? <Text variant="small">Nenhum pagamento confirmado ainda.</Text> : null}
+          {bills.payments.map((p) => {
+            const o = bills.orders.find((x) => x.id === p.orderId);
+            return (
+              <View key={p.id}>
+                <Text variant="label">{money(p.amountInCents)} · {paymentStatusLabel(p)}{p.held === 'amount' ? ' (valor menor)' : p.held === 'seats' ? ' (mais pessoas que o plano)' : ''}</Text>
+                <Text variant="caption" selectable>{when(p.createdAt)}{o ? ` · ${planLabel[o.plan]} · ${payMethodLabel[o.method]}` : ''} · nº {p.id}</Text>
+              </View>
+            );
+          })}
+          <Text variant="caption">Para devolver um pagamento, use o Mercado Pago. Os dias são retirados sozinhos.</Text>
+        </Card>
+      ) : null}
 
       <Card style={{ gap: 12 }}>
         <CardHeader title="Acesso" />

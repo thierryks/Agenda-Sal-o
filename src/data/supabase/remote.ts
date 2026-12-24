@@ -1,8 +1,9 @@
 // Leitura e gravação no Supabase. A camada de dados (store.tsx) chama estas funções
 // quando a pessoa entra com uma conta de verdade (e-mail e senha).
-import type { ActivationCode, AdminTenant, AppConfig, Appointment, AppointmentStatus, PlanEvent, PublicBookingPage, PublicBookingResult, Client, DbState, Expense, Invite, Member, PlanId, Professional, RecurringBlock, SecurityEvent, Service, StoreSettings, TimeBlock } from '@/lib/types';
+import type { LongCycle, ActivationCode, AdminTenant, AppConfig, Appointment, AppointmentStatus, Billing, Client, DbState, Expense, Invite, Member, PayMethod, PlanCycle, PlanEvent, PlanId, PlanOrder, Professional, PublicBookingPage, PublicBookingResult, RecurringBlock, SecurityEvent, Service, StoreSettings, TimeBlock } from '@/lib/types';
 import { OFFLINE_RE, SERVER_ERROR_CODE } from '@/lib/errors';
 import type { LegalInfo } from '@/lib/legal';
+import { CYCLES, defaultCyclePrices } from '@/lib/plans';
 import type { CaptionRequest } from '@/lib/posts';
 import { supabase } from './client';
 import { changedColumns, mergeById } from './diff';
@@ -160,15 +161,34 @@ type AppConfigRow = {
   price_individual: number; price_team_base: number; price_team_extra: number;
   trial_enabled: boolean; trial_days: number; trial_plan: PlanId; trial_seats: number;
   seller_name: string; seller_whatsapp: string; payment_info: string;
-};
+  // Da migração de pagamentos (24/12/2026): antes dela não vêm.
+  pay_enabled?: boolean; pay_pix?: boolean; pay_card?: boolean;
+} & Partial<Record<`price_${'individual' | 'team_base' | 'team_extra'}_${LongCycle}` | `discount_${PlanCycle}`, number | null>>;
+
+const LONG_CYCLES: LongCycle[] = ['quarter', 'semester', 'year'];
 
 /** Configurações do sistema. Antes da migração (tabela não existe) devolve null. */
 export async function loadAppConfig(): Promise<AppConfig | null> {
   const r = await supabase.from('app_config').select('*').maybeSingle();
   if (r.error || !r.data) return null;
   const c = r.data as AppConfigRow;
+  const prices = { individual: c.price_individual, equipeBase: c.price_team_base, equipeExtraPerson: c.price_team_extra };
+  const start = defaultCyclePrices(prices);
+  const cyclePrices = { ...start };
+  for (const k of LONG_CYCLES) {
+    cyclePrices[k] = {
+      individual: c[`price_individual_${k}`] ?? start[k].individual,
+      equipeBase: c[`price_team_base_${k}`] ?? start[k].equipeBase,
+      equipeExtraPerson: c[`price_team_extra_${k}`] ?? start[k].equipeExtraPerson,
+    };
+  }
   return {
-    prices: { individual: c.price_individual, equipeBase: c.price_team_base, equipeExtraPerson: c.price_team_extra },
+    prices,
+    cyclePrices,
+    discounts: { month: c.discount_month ?? 0, quarter: c.discount_quarter ?? 0, semester: c.discount_semester ?? 0, year: c.discount_year ?? 0 },
+    payEnabled: c.pay_enabled === true,
+    payPix: c.pay_pix !== false,
+    payCard: c.pay_card !== false,
     trialEnabled: c.trial_enabled,
     trialDays: c.trial_days,
     trialPlan: c.trial_plan,
@@ -193,6 +213,17 @@ export async function adminUpdateConfig(c: AppConfig) {
         seller_name: c.sellerName,
         seller_whatsapp: c.sellerWhatsapp,
         payment_info: c.paymentInfo,
+        pay_enabled: c.payEnabled,
+        pay_pix: c.payPix,
+        pay_card: c.payCard,
+        ...Object.fromEntries(
+          LONG_CYCLES.flatMap((k) => [
+            [`price_individual_${k}`, c.cyclePrices[k].individual],
+            [`price_team_base_${k}`, c.cyclePrices[k].equipeBase],
+            [`price_team_extra_${k}`, c.cyclePrices[k].equipeExtraPerson],
+          ]),
+        ),
+        ...Object.fromEntries(CYCLES.map((k) => [`discount_${k}`, c.discounts[k]])),
       },
     }),
   );
@@ -206,6 +237,70 @@ export async function trialAvailable(): Promise<boolean> {
 
 export async function createTrialStore(storeName: string, ownerName: string): Promise<string> {
   return check(await supabase.rpc('create_trial_tenant', { store_name: storeName, owner_name: ownerName })) as string;
+}
+
+/** Cria o salão sem plano: o app abre só a tela de pagamento até o Mercado Pago confirmar. */
+export async function createUnpaidStore(storeName: string, ownerName: string): Promise<string> {
+  return check(await supabase.rpc('create_unpaid_tenant', { store_name: storeName, owner_name: ownerName })) as string;
+}
+
+/** Salão que ainda não pagou nada pode trocar para o teste grátis? */
+export async function trialAvailableFor(tenantId: string): Promise<boolean> {
+  const r = await supabase.rpc('trial_available_for', { t: tenantId });
+  return !r.error && r.data === true;
+}
+
+export async function startTrialFor(tenantId: string) {
+  check(await supabase.rpc('start_trial_for', { t: tenantId }));
+}
+
+/** Pedidos e pagamentos do plano de um salão (a dona vê os dela, o administrador vê todos). */
+export async function loadBilling(tenantId: string): Promise<Billing> {
+  const [o, p] = await Promise.all([
+    supabase.from('plan_orders').select('id, plan, seats, method, cycle, recurring, amount_cents, status, checkout_url, created_at').eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(50),
+    supabase.from('plan_payments').select('mp_payment_id, order_id, amount_cents, status, credited, held, created_at').eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(50),
+  ]);
+  const orders = check(o) as unknown as {
+    id: string; plan: PlanId; seats: number; method: PayMethod; cycle: PlanCycle; recurring: boolean; amount_cents: number; status: PlanOrder['status']; checkout_url: string | null; created_at: string;
+  }[];
+  const payments = check(p) as unknown as {
+    mp_payment_id: string; order_id: string; amount_cents: number; status: string; credited: string | null; held: 'amount' | 'seats' | null; created_at: string;
+  }[];
+  return {
+    orders: orders.map((r) => ({ id: r.id, plan: r.plan, seats: r.seats, method: r.method, cycle: r.cycle, recurring: r.recurring, amountInCents: r.amount_cents, status: r.status, checkoutUrl: r.checkout_url, createdAt: r.created_at })),
+    payments: payments.map((r) => ({ id: r.mp_payment_id, orderId: r.order_id, amountInCents: r.amount_cents, status: r.status, credited: r.credited !== null, held: r.held, createdAt: r.created_at })),
+  };
+}
+
+/** Chama a função "pagamento" do servidor, que fala com o Mercado Pago. */
+async function payment<T>(body: object): Promise<T> {
+  const r = await supabase.functions.invoke('pagamento', { body });
+  if (!r.error) return r.data as T;
+  const res = (r.error as { context?: unknown }).context;
+  const data = res instanceof Response ? await res.json().catch(() => null) : null;
+  throw new RemoteError(typeof data?.error === 'string' ? data.error : 'Não deu para falar com o pagamento agora. Confira a internet e tente de novo.');
+}
+
+export interface PaymentChoice {
+  plan: PlanId;
+  seats: number;
+  cycle: PlanCycle;
+  method: PayMethod;
+  /** E-mail da conta do Mercado Pago (assinatura no cartão). */
+  email?: string;
+}
+
+/** Abre a cobrança e devolve o endereço da página de pagamento. */
+export async function startPayment(tenantId: string, c: PaymentChoice): Promise<{ orderId: string; url: string }> {
+  return payment({ action: 'start', tenantId, ...c });
+}
+
+export async function checkPayment(orderId: string) {
+  await payment({ action: 'check', orderId });
+}
+
+export async function cancelSubscription(orderId: string) {
+  await payment({ action: 'cancel', orderId });
 }
 
 /** Soma dias à validade do salão. Devolve a nova validade. */

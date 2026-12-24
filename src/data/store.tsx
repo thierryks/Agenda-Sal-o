@@ -8,9 +8,9 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { OFFLINE_MESSAGE, OFFLINE_RE, SERVER_ERROR_CODE, serverMessage } from '@/lib/errors';
 import { dateKeyOf, newId } from '@/lib/format';
 import { EMPTY_LEGAL_INFO, PRIVACY_VERSION, TERMS_VERSION, type LegalInfo } from '@/lib/legal';
-import { PLAN_PRICES } from '@/lib/plans';
+import { defaultCyclePrices, NO_DISCOUNTS, PLAN_PRICES } from '@/lib/plans';
 import { endAtFor, expandRecurring, findBlockConflicts, findConflicts, nextStatuses, occupiesSchedule, sortByStart, timeToMinutes } from '@/lib/rules';
-import type { ActivationCode, AdminTenant, AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, ClientsAccess, DbState, Expense, FinanceAccess, Invite, AppConfig, Member, PaymentMethod, PlanEvent, PlanId, Professional, RecurringBlock, SecurityEvent, Service, StoreSettings, TimeBlock } from '@/lib/types';
+import type { ActivationCode, AdminTenant, AgendaAccess, AppConfig, Appointment, AppointmentStatus, Billing, BookingSource, Client, ClientsAccess, DbState, Expense, FinanceAccess, Invite, Member, PaymentMethod, PlanEvent, PlanId, Professional, RecurringBlock, SecurityEvent, Service, StoreSettings, TimeBlock } from '@/lib/types';
 import { createSeed, DB_VERSION, defaultSettings, emptyDb, TENANT_ID } from './seed';
 import { AUTH_STORAGE_KEY, retryLoginNow, supabase } from './supabase/client';
 import * as remote from './supabase/remote';
@@ -70,6 +70,11 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   sellerName: '',
   sellerWhatsapp: '',
   paymentInfo: '',
+  payEnabled: false,
+  payPix: true,
+  payCard: true,
+  cyclePrices: defaultCyclePrices(PLAN_PRICES),
+  discounts: NO_DISCOUNTS,
 };
 
 /** Bloqueios de um dia mais os horários fixos que caem entre as datas do período. */
@@ -254,6 +259,18 @@ interface DbContextValue {
   /** Esta conta pode abrir o salão em teste grátis (sem código). */
   trialAvailable: boolean;
   startTrial(storeName: string, ownerName: string): Promise<void>;
+  /** Cria o salão sem plano e abre a tela de pagamento. */
+  createUnpaidStore(storeName: string, ownerName: string): Promise<void>;
+  /** Pagamento do plano pelo Mercado Pago (só a dona, conta on-line). */
+  billing: {
+    load(): Promise<Billing>;
+    start(c: remote.PaymentChoice): Promise<{ orderId: string; url: string }>;
+    /** Confere no Mercado Pago e atualiza o plano. */
+    check(orderId: string): Promise<void>;
+    cancel(orderId: string): Promise<void>;
+    trialAvailable(): Promise<boolean>;
+    startTrial(): Promise<void>;
+  };
   /** Preços, contato do vendedor e regras do teste grátis (painel do administrador). */
   appConfig: AppConfig;
   /** Abre a demonstração com dados fictícios, sem sair da conta. Nada vai para o servidor. */
@@ -277,6 +294,7 @@ interface DbContextValue {
     setActive(tenantId: string, active: boolean, reason: string): Promise<void>;
     events(tenantId: string): Promise<PlanEvent[]>;
     security(): Promise<SecurityEvent[]>;
+    billing(tenantId: string): Promise<Billing>;
     saveConfig(c: AppConfig): Promise<void>;
   };
   inviteMember(input: { email: string; professionalId?: string } & MemberAccess): Invite;
@@ -845,6 +863,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [finishCloudLogin],
   );
 
+  const createUnpaidStore = useCallback(
+    async (storeName: string, ownerName: string) => {
+      const { data } = authCheck(await supabase.auth.getUser());
+      if (!data.user) throw new ValidationError('Entre de novo na sua conta.');
+      await remote.createUnpaidStore(storeName.trim(), ownerName.trim());
+      await finishCloudLogin(data.user);
+    },
+    [finishCloudLogin],
+  );
+
   const requestPasswordReset = useCallback(async (email: string) => {
     authCheck(await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: recoveryRedirectUrl() }));
   }, []);
@@ -1285,6 +1313,37 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [tenantId, refresh],
   );
 
+  const billing = useMemo(() => {
+    const online = () => {
+      if (!cloudRef.current) throw new ValidationError('Na demonstração não dá para pagar.');
+    };
+    return {
+      load: () => {
+        online();
+        return remote.loadBilling(tenantId);
+      },
+      start: (c: remote.PaymentChoice) => {
+        online();
+        return remote.startPayment(tenantId, c);
+      },
+      check: async (orderId: string) => {
+        online();
+        await remote.checkPayment(orderId);
+        await refresh();
+      },
+      cancel: async (orderId: string) => {
+        online();
+        await remote.cancelSubscription(orderId);
+      },
+      trialAvailable: () => (cloudRef.current ? remote.trialAvailableFor(tenantId) : Promise.resolve(false)),
+      startTrial: async () => {
+        online();
+        await remote.startTrialFor(tenantId);
+        await refresh();
+      },
+    };
+  }, [tenantId, refresh]);
+
   const admin = useMemo(
     () => ({
       createCode: (p: PlanId, seats: number, days: number, note: string) => remote.adminCreateCode(p, seats, days, note.trim()),
@@ -1296,6 +1355,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setActive: (t: string, active: boolean, reason: string) => remote.adminSetActive(t, active, reason.trim()),
       events: (t: string) => remote.adminTenantEvents(t),
       security: () => remote.adminSecurityEvents(),
+      billing: (t: string) => remote.loadBilling(t),
       saveConfig: async (c: AppConfig) => {
         await remote.adminUpdateConfig(c);
         const fresh = await remote.loadAppConfig();
@@ -1485,6 +1545,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     session,
     trialAvailable,
     startTrial,
+    createUnpaidStore,
+    billing,
     appConfig,
     openDemo,
     signOut,
@@ -1548,7 +1610,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     onlineBookingsNotice,
     clearOnlineBookingsNotice,
     legal,
-  }), [recovering, cancelRecovery, waitingData, tenants, switchTenant, notice, clearNotice, legal, claimBookingSlug, onlineBookingsNotice, clearOnlineBookingsNotice, ready, session, trialAvailable, startTrial, appConfig, openDemo, signOut, signOutEverywhere, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveRecurringBlock, removeRecurringBlock, saveExpense, removeExpense, changePassword, findClientByPhone, createClient, updateClient, setClientActive, anonymizeClient, saveService, saveProfessional, bookableProfessionals, visibleProfessionals, financeAppointments, me, plan, members, invites, redeemCode, admin, inviteMember, cancelInvite, setMemberAccess, removeMember, settings, updateSettings, resetDemo]);
+  }), [recovering, cancelRecovery, waitingData, tenants, switchTenant, notice, clearNotice, legal, claimBookingSlug, onlineBookingsNotice, clearOnlineBookingsNotice, ready, session, trialAvailable, startTrial, createUnpaidStore, billing, appConfig, openDemo, signOut, signOutEverywhere, cloud, signInEmail, signUp, createMyStore, requestPasswordReset, startRecoveryFromUrl, finishRecovery, confirmPasswordReset, syncError, clearSyncError, refresh, db, scoped, checkAvailability, createAppointment, setAppointmentStatus, setPayment, addBlock, removeBlock, saveRecurringBlock, removeRecurringBlock, saveExpense, removeExpense, changePassword, findClientByPhone, createClient, updateClient, setClientActive, anonymizeClient, saveService, saveProfessional, bookableProfessionals, visibleProfessionals, financeAppointments, me, plan, members, invites, redeemCode, admin, inviteMember, cancelInvite, setMemberAccess, removeMember, settings, updateSettings, resetDemo]);
 
   return <DbContext.Provider value={value}>{children}</DbContext.Provider>;
 }

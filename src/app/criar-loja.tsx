@@ -16,12 +16,15 @@ import { openScreen } from "@/lib/nav";
 import { formatCode, planLabel } from "@/lib/plans";
 import { colors, fs } from "@/lib/theme";
 
+type Mode = "trial" | "pay" | "code";
+
 /** Primeiro acesso da conta on-line: cria a loja (e a pessoa como dona e profissional). */
 export default function CreateStoreScreen() {
   const {
     session,
     createMyStore,
     startTrial,
+    createUnpaidStore,
     trialAvailable,
     appConfig,
     signOut,
@@ -35,9 +38,10 @@ export default function CreateStoreScreen() {
   );
   const [code, setCode] = useState("");
   const canTrial = trialAvailable && appConfig.trialEnabled;
-  const [choice, setChoice] = useState<"trial" | "code" | null>(null);
+  const [choice, setChoice] = useState<Mode | null>(null);
   // Com teste grátis liberado, começa nele; quem já tem código troca na hora.
-  const mode = choice ?? (canTrial ? "trial" : "code");
+  const mode: Mode =
+    choice ?? (canTrial ? "trial" : appConfig.payEnabled ? "pay" : "code");
   const trialPeople =
     appConfig.trialPlan === "individual" ? 1 : appConfig.trialSeats;
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -57,6 +61,7 @@ export default function CreateStoreScreen() {
     setLoading(true);
     try {
       if (mode === "trial") await startTrial(storeName, ownerName);
+      else if (mode === "pay") await createUnpaidStore(storeName, ownerName);
       else await createMyStore(storeName, ownerName, code);
     } catch (err) {
       setFormError(friendlyError(err));
@@ -93,7 +98,9 @@ export default function CreateStoreScreen() {
             <Text variant="small" style={{ marginTop: 4 }}>
               {mode === "trial"
                 ? `Teste grátis por ${appConfig.trialDays} dias, sem compromisso. Se gostar, é só assinar: tudo o que você cadastrar continua.`
-                : "Digite o código de ativação do seu plano e dê um nome para a loja."}{" "}
+                : mode === "pay"
+                  ? "Dê um nome para a loja. Na próxima tela você escolhe o plano e paga com Pix ou cartão."
+                  : "Digite o código de ativação do seu plano e dê um nome para a loja."}{" "}
               Depois vem um passo a passo rápido para deixar o app com a sua
               cara.
             </Text>
@@ -102,17 +109,25 @@ export default function CreateStoreScreen() {
             <Text variant="caption">Conta: {session.email}</Text>
           ) : null}
           {formError ? <Banner title={formError} /> : null}
-          {canTrial ? (
+          {canTrial || appConfig.payEnabled ? (
             <ChipGroup
+              wrap
               options={[
-                {
-                  value: "trial",
-                  label: `Testar grátis ${appConfig.trialDays} dias`,
-                },
-                { value: "code", label: "Tenho um código" },
+                ...(canTrial
+                  ? [
+                      {
+                        value: "trial" as Mode,
+                        label: `Testar grátis ${appConfig.trialDays} dias`,
+                      },
+                    ]
+                  : []),
+                ...(appConfig.payEnabled
+                  ? [{ value: "pay" as Mode, label: "Assinar agora" }]
+                  : []),
+                { value: "code" as Mode, label: "Tenho um código" },
               ]}
               value={mode}
-              onChange={(v) => setChoice(v as "trial" | "code")}
+              onChange={setChoice}
             />
           ) : null}
           {mode === "trial" ? (
@@ -167,7 +182,9 @@ export default function CreateStoreScreen() {
                 ? "Criando…"
                 : mode === "trial"
                   ? "Começar o teste grátis"
-                  : "Criar loja e continuar"
+                  : mode === "pay"
+                    ? "Continuar para o pagamento"
+                    : "Criar loja e continuar"
             }
             size="lg"
             onPress={submit}

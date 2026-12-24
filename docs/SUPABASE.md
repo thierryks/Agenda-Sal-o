@@ -22,6 +22,7 @@ O app hoje guarda tudo no próprio aparelho. Esta pasta já deixa pronto o banco
 - `supabase/migrations/20261223000000_correcoes_revisao.sql`: correções da revisão geral. Cada profissional vê só as clientes que atende (a dona pode liberar todas), limite do link por conexão, fuso horário do salão, data do sinal, novas categorias de serviço e a versão dos dados, que mantém os aparelhos em dia. Rode antes de publicar a versão do app que usa ela.
 - `supabase/migrations/20261223010000_valores_e_vagas.sql`: quem não vê o financeiro deixa de receber os valores (o app lê a agenda pela função `visible_appointments`), não marca com outro preço e não muda o que já foi recebido. Convites não passam mais das vagas do plano. Rode depois da `20261223000000`.
 - `supabase/migrations/20261223020000_fecha_leitura_dos_valores.sql`: fecha a leitura direta dos valores na tabela. **Só rode depois de publicar o app novo** (veja abaixo).
+- `supabase/migrations/20261225000000_pagamentos.sql`: pagamento dos planos pelo app. Começa desligado. Veja [PAGAMENTOS.md](PAGAMENTOS.md).
 - `supabase/functions/gerar-legenda`: função que escreve a legenda dos posts com o Groq (veja "Legenda dos posts com IA").
 
 O esquema foi testado num Postgres 16. A migração e o seed rodam sem erro. Um horário sobreposto é recusado. Quem é de outra loja não vê nada, e o histórico de status é gravado sozinho.
@@ -110,7 +111,7 @@ O app já usa o projeto `kernfuritiforopstyuv` (endereço e chave pública em `s
 
 ## Planos e códigos de ativação
 
-Não há pagamento dentro do app. A cliente paga por fora (Pix, transferência) e você manda um código.
+A cliente pode pagar pelo app, com o Mercado Pago (veja [PAGAMENTOS.md](PAGAMENTOS.md)), ou por fora (Pix, transferência), e aí você manda um código.
 
 1. **Vire administrador** uma vez só. Crie sua conta no app e rode no SQL Editor, com o seu e-mail:
 
@@ -127,7 +128,7 @@ Não há pagamento dentro do app. A cliente paga por fora (Pix, transferência) 
 7. **Gerenciar um salão sem código novo:** na aba **Salões**, toque no salão. Dá para renovar (+1, 3, 6 ou 12 meses, somando com o que falta), mudar o plano e o número de pessoas (nunca abaixo de quem já tem acesso), suspender com um motivo e reativar. Salão suspenso fica travado na tela do plano, também no servidor, e os dados continuam guardados. Embaixo aparece o histórico: códigos ativados, renovações, mudanças de plano e suspensões. Precisa da migração `20261217060000_admin_gerenciar_saloes.sql`.
 8. **Configurações do painel:** na aba **Configurações** você muda os preços que aparecem no app, coloca seu nome, WhatsApp e como pagar (aparecem para a dona quando o plano ou o teste acaba), liga ou desliga o **teste grátis** e escolhe quantos dias e qual plano ele libera. Cada e-mail ganha um teste só. Quando a dona digita um código pago, o salão continua o mesmo, com tudo o que ela cadastrou. Lá também tem o botão **Abrir demonstração**, com um salão de exemplo que não salva nada. Precisa da migração `20261217070000_config_e_teste_gratis.sql`.
 
-O plano, as vagas e a validade só mudam por código: o banco recusa qualquer outra alteração. Os preços de referência mostrados no app ficam em `src/lib/plans.ts`.
+O plano, as vagas e a validade só mudam por código, pelo painel ou por um pagamento confirmado no Mercado Pago: o banco recusa qualquer outra alteração. Os preços de referência mostrados no app ficam em `src/lib/plans.ts`.
 
 O bloqueio por vencimento é feito pelo app. Os dados de um salão vencido continuam protegidos pelas regras de cada loja, mas não são apagados.
 

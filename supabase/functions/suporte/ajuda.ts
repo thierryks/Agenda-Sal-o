@@ -149,7 +149,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'equipe',
     question: 'Convidar a equipe',
-    steps: ['Abra Configurações › Acessos e permissões e preencha Convidar pessoa com o e-mail dela.', 'Escolha o que ela vê na agenda, no financeiro e nas clientes, e toque em Criar convite.', 'Avise a pessoa: ela cria a conta no app com esse mesmo e-mail e já entra no salão.', 'Se não houver vaga no plano, é preciso um código com mais pessoas.'],
+    steps: ['Abra Configurações › Acessos e permissões e preencha Convidar pessoa com o e-mail dela.', 'Escolha o que ela vê na agenda, no financeiro e nas clientes, e toque em Criar convite.', 'Avise a pessoa: ela cria a conta no app com esse mesmo e-mail e já entra no salão.', 'Se não houver vaga no plano, aumente o número de pessoas em Configurações › Plano.'],
     href: '/configuracoes/acessos',
     screen: 'Acessos e permissões',
     ownerOnly: true,
@@ -210,7 +210,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'plano',
     question: 'Renovar meu plano',
-    steps: ['Combine o plano com o suporte e pague por Pix ou transferência.', 'Você recebe um código de 8 letras e números.', 'Digite o código em Configurações › Plano e toque em Ativar código.'],
+    steps: ['Abra Configurações › Plano.', 'Se aparecer o pagamento pelo app, escolha o período (1 mês, 3 meses, 6 meses ou 1 ano) e o plano, e pague com Pix ou cartão. O plano abre sozinho depois da confirmação.', 'Se você combinou o pagamento com o suporte, digite ali o código de 8 letras e números que recebeu e toque em Ativar código.'],
     href: '/configuracoes/plano',
     screen: 'Plano',
     ownerOnly: true,

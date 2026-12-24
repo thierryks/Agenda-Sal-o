@@ -2,13 +2,13 @@ import { Pressable, View } from 'react-native';
 
 import { useDb } from '@/data/store';
 import { money } from '@/lib/format';
-import { planDescription, planLabel, planPrice } from '@/lib/plans';
+import { cyclePrice, cycleUnit, listPrice, planDescription, planLabel } from '@/lib/plans';
 import { colors, fonts, fs } from '@/lib/theme';
-import type { PlanId } from '@/lib/types';
+import type { PlanCycle, PlanId } from '@/lib/types';
 import { Card, Icon, IconButton, Text } from './ui';
 
-/** Escolha do plano: individual ou equipe, com o número de pessoas e o preço por mês. */
-export function PlanPicker({ plan, seats, onChange, minSeats = 2 }: { plan: PlanId; seats: number; onChange: (plan: PlanId, seats: number) => void; minSeats?: number }) {
+/** Escolha do plano: individual ou equipe, com o número de pessoas e o preço do período. */
+export function PlanPicker({ plan, seats, onChange, minSeats = 2, cycle = 'month' }: { plan: PlanId; seats: number; onChange: (plan: PlanId, seats: number) => void; minSeats?: number; cycle?: PlanCycle }) {
   const { appConfig } = useDb();
   const option = (id: PlanId) => {
     const active = plan === id;
@@ -19,9 +19,14 @@ export function PlanPicker({ plan, seats, onChange, minSeats = 2 }: { plan: Plan
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Icon name={id === 'individual' ? 'user' : 'users'} color={colors.goldInk} />
             <Text variant="title" style={{ flex: 1 }}>{planLabel[id]}</Text>
-            <Text style={{ fontFamily: fonts.sansSemibold, fontSize: fs(15), color: colors.brown }}>{money(planPrice(id, n, appConfig.prices))}/mês</Text>
+            <Text style={{ fontFamily: fonts.sansSemibold, fontSize: fs(15), color: colors.brown }}>{money(cyclePrice(id, n, cycle, appConfig))}{cycleUnit[cycle]}</Text>
             <Icon name={active ? 'check-circle' : 'circle'} color={active ? colors.sage : colors.muted} />
           </View>
+          {appConfig.discounts[cycle] > 0 ? (
+            <Text variant="small" style={{ color: colors.sage }}>
+              {appConfig.discounts[cycle]}% de desconto. Antes: <Text variant="small" style={{ textDecorationLine: 'line-through' }}>{money(listPrice(id, n, cycle, appConfig))}</Text>
+            </Text>
+          ) : null}
           <Text variant="small">{planDescription[id]}</Text>
           {id === 'equipe' && active ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>

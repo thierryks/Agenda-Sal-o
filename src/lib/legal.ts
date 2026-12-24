@@ -3,8 +3,8 @@
 // Ao mudar qualquer texto que altere direitos ou deveres, troque a versão (data AAAA-MM-DD).
 // Quem já aceitou a versão anterior vê a tela de aceite de novo no próximo acesso.
 
-export const TERMS_VERSION = '2026-12-18';
-export const PRIVACY_VERSION = '2026-12-22';
+export const TERMS_VERSION = '2026-12-25';
+export const PRIVACY_VERSION = '2026-12-25';
 
 /** Quem responde pelo app (vem do painel do administrador). Campos vazios usam textos genéricos. */
 export interface LegalInfo {
@@ -94,9 +94,11 @@ export function termsOfUse(info: LegalInfo): LegalDoc {
         title: '4. Planos, teste grátis e pagamento',
         body: [
           'O uso depende de um plano ativo (individual ou equipe, com número de acessos) ou de um período de teste grátis, quando oferecido.',
-          'O pagamento é feito diretamente com a gente pelos meios informados no app (por exemplo, Pix). Depois da confirmação, enviamos um código de ativação que libera o plano pelo prazo contratado.',
+          'O pagamento pode ser feito pelo app, na página do Mercado Pago (Pix ou cartão), quando essa opção aparecer, ou diretamente com a gente pelos meios informados no app. Pelo app, o plano é liberado depois que o Mercado Pago confirma o pagamento. Por fora, enviamos um código de ativação que libera o plano pelo prazo contratado.',
+          'Assinatura mensal no cartão: renova sozinha todo mês, pelo valor mostrado na contratação, até você cancelar em Configurações › Plano. Ao cancelar, não há novas cobranças e o acesso continua até o fim do período já pago. O Pix e os planos de 3 meses, 6 meses e 1 ano são pagamentos únicos e não renovam sozinhos.',
+          'Ao trocar de plano, os dias que ainda faltam são convertidos para o plano novo na proporção dos preços mensais. Se um pagamento for devolvido ou contestado, o tempo que ele liberou é retirado.',
           'Faltando poucos dias para vencer, o app avisa. Vencido o prazo, o acesso fica bloqueado até a renovação, mas os dados continuam guardados pelo prazo previsto na Política de Privacidade.',
-          'Os preços podem mudar. Mudanças de preço não afetam o período já pago.',
+          'Os preços podem mudar. Mudanças de preço e fim de descontos não afetam o período já pago.',
           'Direito de arrependimento: contratações feitas pela internet podem ser canceladas em até 7 dias a partir do pagamento, com devolução integral do valor, conforme o art. 49 do Código de Defesa do Consumidor, quando aplicável.',
         ],
       },
@@ -196,7 +198,7 @@ export function privacyPolicy(info: LegalInfo): LegalDoc {
           'Da conta de quem usa o app:',
           '• nome, e-mail e senha (a senha é guardada criptografada; nem nós conseguimos vê-la);',
           '• nome, logo, cores e configurações do salão; chave Pix e textos de mensagens, se cadastrados;',
-          '• plano, códigos de ativação, datas de pagamento e validade;',
+          '• plano, códigos de ativação, pagamentos do plano (valor, data, forma, situação e número no Mercado Pago) e validade;',
           '• registros de aceite destes documentos (versão, data e hora, tipo de aparelho e navegador);',
           '• registros técnicos de acesso (data, hora e endereço IP), que o Marco Civil da Internet nos obriga a guardar.',
           'Das clientes dos salões (cadastrados pelo salão):',
@@ -225,6 +227,7 @@ export function privacyPolicy(info: LegalInfo): LegalDoc {
           'Só com quem é necessário para o app funcionar, sob contrato e com obrigação de proteger os dados:',
           '• Supabase (banco de dados, login e arquivos) e Render (hospedagem do site);',
           '• o provedor de e-mail usado para mandar confirmações, senhas e convites;',
+          '• Mercado Pago, só quando você paga o plano pelo app: recebe o e-mail informado, o plano e o valor. Os dados do cartão ou do Pix são digitados na página dele e seguem a política de privacidade dele; nós não vemos nem guardamos esses dados;',
           '• Groq (inteligência artificial), só quando você usa a IA: recebe a pergunta escrita no chat de suporte ou as informações do post para sugerir a legenda. Não enviamos os cadastros das clientes, a agenda nem o financeiro. Não escreva dados pessoais de clientes nesses campos;',
           '• autoridades públicas, quando a lei ou uma ordem judicial exigir.',
           'As mensagens de WhatsApp são abertas pelo próprio usuário no aplicativo WhatsApp do celular. O app não envia essas mensagens por conta própria e não tem acesso às conversas.',

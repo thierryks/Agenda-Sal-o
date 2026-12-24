@@ -1,15 +1,17 @@
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PlanCodeHelp, SellerContact } from '@/components/PlanCodeHelp';
-import { PlanSummary, RedeemCodeForm } from '@/components/PlanCode';
+import { PlanActivation } from '@/components/PlanCheckout';
+import { PlanSummary } from '@/components/PlanCode';
+import { SellerContact } from '@/components/PlanCodeHelp';
 import { Button, Logo, Text } from '@/components/ui';
 import { useDb } from '@/data/store';
 import { colors, fs } from '@/lib/theme';
 
 /** Aparece no lugar da agenda quando o plano venceu ou ainda não foi ativado. */
 export default function PlanExpiredScreen() {
-  const { me, signOut, plan } = useDb();
+  const { me, signOut, plan, appConfig } = useDb();
+  const pay = appConfig.payEnabled;
   const insets = useSafeAreaInsets();
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -19,7 +21,7 @@ export default function PlanExpiredScreen() {
             <Logo size={64} />
           </View>
           <View>
-            <Text variant="display" style={{ fontSize: fs(22) }}>{plan.suspended ? 'Acesso suspenso' : plan.trial ? 'O teste grátis acabou' : plan.paidUntil ? 'O plano venceu' : 'Ative o seu plano'}</Text>
+            <Text variant="display" style={{ fontSize: fs(22) }}>{plan.suspended ? 'Acesso suspenso' : plan.trial ? 'O teste grátis acabou' : plan.paidUntil ? 'O plano venceu' : pay ? 'Escolha o seu plano' : 'Ative o seu plano'}</Text>
             <Text variant="small" style={{ marginTop: 4 }}>
               {plan.suspended
                 ? me.isOwner
@@ -27,19 +29,22 @@ export default function PlanExpiredScreen() {
                   : 'Seus dados continuam guardados. O acesso deste salão foi suspenso. Fale com a dona do salão.'
                 : plan.trial
                   ? me.isOwner
-                    ? 'Tudo o que você cadastrou continua guardado. Assine e digite o código de ativação para continuar de onde parou.'
+                    ? pay
+                      ? 'Tudo o que você cadastrou continua guardado. Assine para continuar de onde parou.'
+                      : 'Tudo o que você cadastrou continua guardado. Assine e digite o código de ativação para continuar de onde parou.'
                     : 'Seus dados continuam guardados. Peça para a dona do salão assinar o plano.'
                 : me.isOwner
-                ? 'Seus dados continuam guardados. Digite um código de ativação para voltar a usar a agenda.'
+                ? pay
+                  ? plan.paidUntil
+                    ? 'Seus dados continuam guardados. Renove o plano para voltar a usar a agenda.'
+                    : 'A agenda abre assim que o pagamento for confirmado.'
+                  : 'Seus dados continuam guardados. Digite um código de ativação para voltar a usar a agenda.'
                 : 'Seus dados continuam guardados. Peça para a dona do salão renovar o plano.'}
             </Text>
           </View>
-          <PlanSummary />
+          {pay && !plan.paidUntil && !plan.suspended ? null : <PlanSummary />}
           {me.isOwner && !plan.suspended ? (
-            <>
-              <RedeemCodeForm />
-              <PlanCodeHelp />
-            </>
+            <PlanActivation />
           ) : me.isOwner && plan.suspended ? (
             <SellerContact />
           ) : null}

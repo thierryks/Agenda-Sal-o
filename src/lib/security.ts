@@ -23,6 +23,8 @@ const LABELS: Record<string, string> = {
   plan_plan: 'Plano mudou',
   plan_suspend: 'Salão suspenso',
   plan_reactivate: 'Salão reativado',
+  plan_payment: 'Pagamento pelo app',
+  plan_refund: 'Pagamento devolvido',
 };
 export const securityLabel = (kind: string) => LABELS[kind] ?? 'Outra ação';
 

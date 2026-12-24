@@ -27,7 +27,7 @@ export function PlanSummary() {
       ) : plan.suspended ? (
         <Text variant="label" style={{ color: colors.clay }}>Acesso suspenso.</Text>
       ) : plan.expired ? (
-        <Text variant="label" style={{ color: colors.clay }}>{until ? `Venceu em ${until}.` : 'Ainda sem código ativado.'}</Text>
+        <Text variant="label" style={{ color: colors.clay }}>{until ? `Venceu em ${until}.` : 'Ainda sem plano ativo.'}</Text>
       ) : (
         <Text variant="label" style={{ color: left <= PLAN_WARNING_DAYS ? colors.amber : colors.sage }}>
           {plan.trial ? 'Teste grátis até ' : 'Vale até '}{until}

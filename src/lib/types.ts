@@ -60,6 +60,51 @@ export interface AppConfig {
   /** Só números, com DDI e DDD (ex.: 5521999998888). */
   sellerWhatsapp: string;
   paymentInfo: string;
+  /** Pagamento pelo app (Mercado Pago) ligado no painel. */
+  payEnabled: boolean;
+  payPix: boolean;
+  payCard: boolean;
+  /** Preço do período inteiro (o do mês fica em `prices`). */
+  cyclePrices: Record<LongCycle, { individual: number; equipeBase: number; equipeExtraPerson: number }>;
+  /** Desconto em % sobre o preço de cada período. */
+  discounts: Record<PlanCycle, number>;
+}
+
+export type LongCycle = 'quarter' | 'semester' | 'year';
+export type PlanCycle = 'month' | LongCycle;
+export type PayMethod = 'pix' | 'card';
+
+/** Escolha de plano levada para o Mercado Pago. */
+export interface PlanOrder {
+  id: string;
+  plan: PlanId;
+  seats: number;
+  method: PayMethod;
+  cycle: PlanCycle;
+  /** Cartão mensal: cobra sozinho até cancelar. */
+  recurring: boolean;
+  amountInCents: number;
+  status: 'pending' | 'active' | 'paused' | 'paid' | 'cancelled';
+  checkoutUrl: string | null;
+  createdAt: string;
+}
+
+/** Pagamento que o Mercado Pago informou. */
+export interface PlanPayment {
+  id: string;
+  orderId: string;
+  amountInCents: number;
+  status: string;
+  /** Já somou tempo ao plano. */
+  credited: boolean;
+  /** Aprovado, mas não liberou: valor menor, ou mais gente que o plano pago. */
+  held: 'amount' | 'seats' | null;
+  createdAt: string;
+}
+
+export interface Billing {
+  orders: PlanOrder[];
+  payments: PlanPayment[];
 }
 
 /** Código de ativação gerado no painel do administrador. */
@@ -105,7 +150,7 @@ export interface SecurityEvent {
 
 export interface PlanEvent {
   id: string;
-  kind: 'code' | 'renew' | 'plan' | 'suspend' | 'reactivate';
+  kind: 'code' | 'renew' | 'plan' | 'suspend' | 'reactivate' | 'payment' | 'refund';
   detail: string;
   createdAt: string;
 }
