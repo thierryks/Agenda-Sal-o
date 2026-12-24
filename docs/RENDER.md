@@ -1,6 +1,6 @@
 # Publicar a versão web no Render
 
-Assim o app fica num endereço fixo (ex.: `https://agenda-salao.onrender.com`) e abre no navegador de qualquer celular, sem precisar do `localhost`. O plano gratuito de site estático do Render serve bem.
+Assim o app fica num endereço fixo (ex.: `https://agenda-salao-jcxa.onrender.com`) e abre no navegador de qualquer celular, sem precisar do `localhost`. O plano gratuito de site estático do Render serve bem.
 
 A configuração já está no repositório, em `render.yaml`: ela instala as dependências, gera a pasta `dist/` com `npx expo export --platform web` e faz qualquer endereço do app abrir o `index.html`.
 
@@ -10,7 +10,7 @@ A configuração já está no repositório, em `render.yaml`: ela instala as dep
 2. Clique em **New +** e depois em **Blueprint**.
 3. Escolha o repositório **Agenda-Sal-o**. Se ele não aparecer, clique em "Configure account" e libere o repositório para o Render.
 4. O Render lê o `render.yaml` e mostra o serviço `agenda-salao`. Clique em **Apply** (ou **Deploy Blueprint**).
-5. Espere o build terminar (uns 3 a 5 minutos). O endereço aparece no topo da página do serviço, algo como `https://agenda-salao.onrender.com`.
+5. Espere o build terminar (uns 3 a 5 minutos). O endereço aparece no topo da página do serviço, algo como `https://agenda-salao-jcxa.onrender.com`.
 
 Se preferir sem Blueprint: **New + › Static Site**, escolha o repositório e preencha:
 
@@ -25,10 +25,10 @@ A cada `git push` na branch `main`, o Render publica a versão nova sozinho.
 
 No painel do Supabase, em **Authentication › URL Configuration**:
 
-1. **Site URL**: troque para o endereço do Render, por exemplo `https://agenda-salao.onrender.com`. É para lá que volta o link de confirmação de e-mail.
-2. **Redirect URLs**: adicione `https://agenda-salao.onrender.com/**`. Com o `/**` no fim, valem tanto o link de confirmação de conta quanto o de "Esqueci minha senha". Pode manter `http://localhost:8081/**`, `lmbeauty://**` e `exp://**` para continuar testando no computador, no APK e no Expo Go.
+1. **Site URL**: troque para o endereço do Render, por exemplo `https://agenda-salao-jcxa.onrender.com`. É para lá que volta o link de confirmação de e-mail.
+2. **Redirect URLs**: adicione `https://agenda-salao-jcxa.onrender.com/**`. Com o `/**` no fim, valem tanto o link de confirmação de conta quanto o de "Esqueci minha senha". Pode manter `http://localhost:8081/**`, `lmbeauty://**` e `exp://**` para continuar testando no computador, no APK e no Expo Go.
 
-Troque `agenda-salao.onrender.com` pelo endereço que o Render mostrar para você.
+Troque `agenda-salao-jcxa.onrender.com` pelo endereço que o Render mostrar para você.
 
 ## 3. Conferir
 
@@ -45,4 +45,4 @@ Troque `agenda-salao.onrender.com` pelo endereço que o Render mostrar para voc�
 
 ## Link de agendamento no app do celular
 
-Na versão web o link de agendamento usa o próprio endereço do site. No Expo Go e no APK, coloque o endereço do site do Render em `EXPO_PUBLIC_SITE_URL` (por exemplo `https://agenda-salao.onrender.com`) no `.env` antes de gerar o app, para o botão montar o link certo.
+Na versão web o link de agendamento usa o próprio endereço do site. No Expo Go e no APK, coloque o endereço do site do Render em `EXPO_PUBLIC_SITE_URL` (por exemplo `https://agenda-salao-jcxa.onrender.com`) no `.env` antes de gerar o app, para o botão montar o link certo.

@@ -91,6 +91,18 @@ export interface AdminTenant {
 }
 
 /** Registro do histórico do plano de um salão. */
+/** Linha do registro de segurança do painel. */
+export interface SecurityEvent {
+  id: string;
+  kind: string;
+  detail: string;
+  device: string | null;
+  ip: string | null;
+  createdAt: string;
+  /** A entrada é a deste aparelho. */
+  mine: boolean;
+}
+
 export interface PlanEvent {
   id: string;
   kind: 'code' | 'renew' | 'plan' | 'suspend' | 'reactivate';

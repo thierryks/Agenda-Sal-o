@@ -5,11 +5,12 @@ import * as Linking from 'expo-linking';
 import { AppState, Platform } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { OFFLINE_MESSAGE, OFFLINE_RE, SERVER_ERROR_CODE, serverMessage } from '@/lib/errors';
 import { dateKeyOf, newId } from '@/lib/format';
 import { EMPTY_LEGAL_INFO, PRIVACY_VERSION, TERMS_VERSION, type LegalInfo } from '@/lib/legal';
 import { PLAN_PRICES } from '@/lib/plans';
 import { endAtFor, expandRecurring, findBlockConflicts, findConflicts, nextStatuses, occupiesSchedule, sortByStart, timeToMinutes } from '@/lib/rules';
-import type { ActivationCode, AdminTenant, AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, ClientsAccess, DbState, Expense, FinanceAccess, Invite, AppConfig, Member, PaymentMethod, PlanEvent, PlanId, Professional, RecurringBlock, Service, StoreSettings, TimeBlock } from '@/lib/types';
+import type { ActivationCode, AdminTenant, AgendaAccess, Appointment, AppointmentStatus, BookingSource, Client, ClientsAccess, DbState, Expense, FinanceAccess, Invite, AppConfig, Member, PaymentMethod, PlanEvent, PlanId, Professional, RecurringBlock, SecurityEvent, Service, StoreSettings, TimeBlock } from '@/lib/types';
 import { createSeed, DB_VERSION, defaultSettings, emptyDb, TENANT_ID } from './seed';
 import { AUTH_STORAGE_KEY, retryLoginNow, supabase } from './supabase/client';
 import * as remote from './supabase/remote';
@@ -76,29 +77,11 @@ function blocksAround(d: DbState, startAt: string, endAt: string): TimeBlock[] {
   return [...d.blocks, ...expandRecurring(d.recurringBlocks, dateKeyOf(startAt), dateKeyOf(endAt))];
 }
 
-const OFFLINE_RE = /fetch|network|abort|timed? ?out|load failed/i;
-const OFFLINE_MESSAGE = 'Sem conexão com o servidor. Confira a internet.';
-
-/** Traduz as mensagens do Supabase para algo que a pessoa entenda. */
+/** Traduz o erro para algo que a pessoa entenda. O que não conhecemos vira a frase padrão (ver lib/errors). */
 export function friendlyError(err: unknown, fallback = 'Não foi possível concluir agora. Tente de novo.'): string {
-  if (err instanceof ValidationError || err instanceof remote.RemoteError) {
-    const m = err.message;
-    if (/Invalid login credentials/i.test(m)) return 'E-mail ou senha incorretos.';
-    if (/Email not confirmed/i.test(m)) return 'Confirme seu e-mail pelo link que enviamos e tente de novo.';
-    if (/already registered|already been registered/i.test(m)) return 'Já existe uma conta com este e-mail. Use “Entrar”.';
-    if (/expired|invalid.*(token|otp)|token.*invalid/i.test(m)) return 'Código inválido ou vencido. Peça um novo.';
-    if (/email rate limit|over_email_send_rate_limit/i.test(m)) return 'O limite de e-mails por hora do servidor acabou. Espere uma hora ou peça para o administrador ligar um envio de e-mail próprio (SMTP).';
-    if (/rate limit|too many|security purposes/i.test(m)) return 'Muitas tentativas seguidas. Espere um minuto e tente de novo.';
-    if (/not authorized|error sending .*email/i.test(m)) return 'O servidor não conseguiu mandar o e-mail para este endereço. Peça para o administrador ligar um envio de e-mail próprio (SMTP) no Supabase.';
-    if (/Password should be|weak/i.test(m)) return 'Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.';
-    if (OFFLINE_RE.test(m)) return OFFLINE_MESSAGE;
-    if (/row-level security|permission denied/i.test(m)) return 'Você não tem permissão para fazer isto, ou o plano do salão venceu.';
-    if (/duplicate key/i.test(m)) return 'Isto já está cadastrado.';
-    if (/foreign key/i.test(m)) return 'Um dos dados usados aqui não existe mais. Confira e tente de novo.';
-    if (/violates check constraint|invalid input|value too long/i.test(m)) return 'Algum valor preenchido não é aceito. Confira e tente de novo.';
-    if (/JWT|session.*(missing|not found)/i.test(m)) return 'Seu login venceu. Saia e entre de novo.';
-    return m;
-  }
+  // Frases escritas no próprio app.
+  if (err instanceof ValidationError) return err.message;
+  if (err instanceof remote.RemoteError) return (err.ours ? err.message : serverMessage(err.message, err.code)) ?? fallback;
   if (err instanceof Error && OFFLINE_RE.test(err.message)) return OFFLINE_MESSAGE;
   return fallback;
 }
@@ -124,9 +107,9 @@ function isLostAccess(err: unknown): boolean {
   return err instanceof remote.RemoteError && err.code === 'PGRST116';
 }
 
-/** Erro do Supabase vira ValidationError com a mensagem original (traduzida depois por friendlyError). */
+/** Erro do login do Supabase: a mensagem é em inglês e só aparece depois de traduzida por friendlyError. */
 function authCheck<T extends { error: { message: string } | null }>(res: T): T {
-  if (res.error) throw new ValidationError(res.error.message);
+  if (res.error) throw new remote.RemoteError(res.error.message, SERVER_ERROR_CODE);
   return res;
 }
 
@@ -293,6 +276,7 @@ interface DbContextValue {
     setPlan(tenantId: string, plan: PlanId, seats: number): Promise<void>;
     setActive(tenantId: string, active: boolean, reason: string): Promise<void>;
     events(tenantId: string): Promise<PlanEvent[]>;
+    security(): Promise<SecurityEvent[]>;
     saveConfig(c: AppConfig): Promise<void>;
   };
   inviteMember(input: { email: string; professionalId?: string } & MemberAccess): Invite;
@@ -1311,6 +1295,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setPlan: (t: string, p: PlanId, seats: number) => remote.adminSetPlan(t, p, seats),
       setActive: (t: string, active: boolean, reason: string) => remote.adminSetActive(t, active, reason.trim()),
       events: (t: string) => remote.adminTenantEvents(t),
+      security: () => remote.adminSecurityEvents(),
       saveConfig: async (c: AppConfig) => {
         await remote.adminUpdateConfig(c);
         const fresh = await remote.loadAppConfig();

@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Platform, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AdminLoginAlert } from '@/components/AdminSecurity';
 import { NoData, StatusBars } from '@/components/StatusBars';
 import { Logo } from '@/components/ui';
 import { DataProvider, useDb } from '@/data/store';
@@ -154,6 +155,7 @@ function RootStack() {
         <Stack.Screen name="legal/[doc]" options={{ title: 'Termos e privacidade' }} />
       </Stack>
       <StatusBars />
+      {signedIn && session.isAdmin && !needsTerms ? <AdminLoginAlert /> : null}
     </>
   );
 }

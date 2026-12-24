@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 
 import { AdminConfig } from '@/components/AdminConfig';
+import { AdminSecurity } from '@/components/AdminSecurity';
 import { PlanPicker } from '@/components/PlanPicker';
 import { Badge, Banner, Button, Card, CardHeader, ChipGroup, ConfirmDialog, Field, IconButton, Input, Screen, Text } from '@/components/ui';
 import { friendlyError, PLAN_WARNING_DAYS, useDb, useNow } from '@/data/store';
@@ -13,7 +14,7 @@ import { CODE_DURATIONS, durationLabel, formatCode, planLabel, planPrice } from 
 import { colors, fonts, fs } from '@/lib/theme';
 import type { ActivationCode, AdminTenant, PlanId } from '@/lib/types';
 
-type Tab = 'novo' | 'codigos' | 'saloes' | 'config';
+type Tab = 'novo' | 'codigos' | 'saloes' | 'config' | 'seguranca';
 const DAY = 86_400_000;
 
 /** Painel do dono do sistema: gera códigos de ativação e acompanha os salões. */
@@ -92,6 +93,7 @@ export default function AdminScreen() {
           { value: 'codigos', label: `Códigos (${free.length})` },
           { value: 'saloes', label: `Salões (${tenants.length})` },
           { value: 'config', label: 'Configurações' },
+          { value: 'seguranca', label: 'Segurança' },
         ]}
         value={tab}
         onChange={setTab}
@@ -189,6 +191,7 @@ export default function AdminScreen() {
       ) : null}
 
       {tab === 'config' ? <AdminConfig /> : null}
+      {tab === 'seguranca' ? <AdminSecurity /> : null}
 
       {session.needsStore ? <Button label="Criar o meu salão" icon="plus" variant="secondary" onPress={() => openScreen('/criar-loja')} /> : null}
       <Button label="Sair" icon="log-out" variant="ghost" onPress={signOut} />

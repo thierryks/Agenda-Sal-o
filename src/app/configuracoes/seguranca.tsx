@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { Banner, Button, Card, ConfirmDialog, Field, Input, Screen, Text } from '@/components/ui';
-import { DEMO_LOGIN, friendlyError, useDb, ValidationError } from '@/data/store';
+import { DEMO_LOGIN, friendlyError, useDb } from '@/data/store';
 import { formatPhone } from '@/lib/format';
 
 export default function SecuritySettings() {
@@ -25,7 +25,7 @@ export default function SecuritySettings() {
       setRepeat('');
       setMsg({ ok: 'Senha alterada. Os outros aparelhos em que a conta estava aberta foram desconectados.' });
     } catch (err) {
-      setMsg({ error: err instanceof ValidationError ? err.message : 'Não foi possível trocar a senha.' });
+      setMsg({ error: friendlyError(err, 'Não foi possível trocar a senha.') });
     } finally {
       setSaving(false);
     }

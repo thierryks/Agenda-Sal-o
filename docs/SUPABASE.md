@@ -160,6 +160,17 @@ Para ligar a IA:
 
 Sem esses passos, as respostas prontas e o WhatsApp funcionam normalmente.
 
+## Registro de segurança e código de ativação
+
+A migração `20261224000000_registro_de_seguranca.sql` cria:
+
+- **Registro de segurança** (painel › Segurança): entradas na conta do administrador, anotadas pelo próprio login do Supabase, e ações do painel. Guarda 6 meses. Quando alguém entra em outro aparelho, o app avisa em qualquer tela.
+- **Limite do código de ativação:** 8 erros por hora por conta e 20 por conexão. O app usa `activate_code` e `create_store_with_code`; as funções antigas só pedem para atualizar o app.
+
+Rode a migração logo antes de publicar o app novo. Entre as duas coisas, quem digitar um código no app antigo vê um pedido para fechar e abrir de novo.
+
+Os endereços que o site pode usar ficam na `Content-Security-Policy` do `render.yaml`. Se trocar o projeto do Supabase ou incluir outro serviço, atualize lá também.
+
 ## Próximos passos
 
 - Sincronizar em tempo real entre aparelhos (Supabase Realtime) em vez de só ao abrir e ao salvar.
