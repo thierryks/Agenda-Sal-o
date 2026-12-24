@@ -33,10 +33,10 @@ export function SellerContact() {
   if (!appConfig.paymentInfo && !appConfig.sellerWhatsapp) return null;
   const store = settings.storeName.trim();
   const text = plan.suspended
-    ? `Olá! O acesso do salão${store ? ` ${store}` : ''} na Agenda de Salão está suspenso. Pode me ajudar?`
+    ? `Olá! O acesso do salão${store ? ` ${store}` : ''} na Agenda Mágica está suspenso. Pode me ajudar?`
     : plan.trial
-      ? `Olá! Estou testando a Agenda de Salão${store ? ` no ${store}` : ''} e quero assinar.`
-      : `Olá! Quero renovar o plano da Agenda de Salão${store ? ` do ${store}` : ''}.`;
+      ? `Olá! Estou testando a Agenda Mágica${store ? ` no ${store}` : ''} e quero assinar.`
+      : `Olá! Quero renovar o plano da Agenda Mágica${store ? ` do ${store}` : ''}.`;
   return (
     <Card style={{ gap: 8, marginTop: 4 }}>
       {who ? <Text variant="caption">Fale com {who}</Text> : null}

@@ -1,6 +1,6 @@
-import { Allura_400Regular } from '@expo-google-fonts/allura';
-import { Cinzel_500Medium, Cinzel_600SemiBold } from '@expo-google-fonts/cinzel';
+import { Cinzel_500Medium } from '@expo-google-fonts/cinzel';
 import { Montserrat_400Regular, Montserrat_500Medium, Montserrat_600SemiBold, Montserrat_700Bold } from '@expo-google-fonts/montserrat';
+import { Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold } from '@expo-google-fonts/poppins';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -87,7 +87,7 @@ function RootStack() {
         screenOptions={{
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.brown,
-          headerTitleStyle: { fontFamily: fonts.display, fontSize: fs(17), color: colors.brown },
+          headerTitleStyle: { fontFamily: fonts.displaySemibold, fontSize: fs(17), color: colors.brown },
           headerShadowVisible: false,
           headerBackButtonDisplayMode: 'minimal',
           contentStyle: { backgroundColor: colors.background },
@@ -167,8 +167,9 @@ export default function RootLayout() {
     Montserrat_600SemiBold,
     Montserrat_700Bold,
     Cinzel_500Medium,
-    Cinzel_600SemiBold,
-    Allura_400Regular,
+    Poppins_500Medium,
+    Poppins_600SemiBold,
+    Poppins_700Bold,
   });
   if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: colors.background }} />;
   return (

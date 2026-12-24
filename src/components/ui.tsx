@@ -33,7 +33,7 @@ export function Icon({ name, size = 18, color = colors.muted }: { name: IconName
 
 // Texto ------------------------------------------------------------------
 
-type Variant = 'body' | 'small' | 'caption' | 'label' | 'title' | 'heading' | 'display' | 'script' | 'value';
+type Variant = 'body' | 'small' | 'caption' | 'label' | 'title' | 'heading' | 'display' | 'value';
 
 const variantStyle: Record<Variant, TextStyle> = {
   body: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 22, color: colors.ink },
@@ -41,9 +41,8 @@ const variantStyle: Record<Variant, TextStyle> = {
   caption: { fontFamily: fonts.sans, fontSize: 12, lineHeight: 16, color: colors.muted },
   label: { fontFamily: fonts.sansMedium, fontSize: 14, lineHeight: 20, color: colors.ink },
   title: { fontFamily: fonts.sansSemibold, fontSize: 16, lineHeight: 22, color: colors.ink },
-  heading: { fontFamily: fonts.display, fontSize: 17, lineHeight: 24, color: colors.brown, letterSpacing: 0.3 },
-  display: { fontFamily: fonts.display, fontSize: 25, lineHeight: 32, color: colors.brown, letterSpacing: 0.3 },
-  script: { fontFamily: fonts.script, fontSize: 30, lineHeight: 38, color: colors.brown },
+  heading: { fontFamily: fonts.displaySemibold, fontSize: 17, lineHeight: 24, color: colors.brown },
+  display: { fontFamily: fonts.display, fontSize: 24, lineHeight: 32, color: colors.brown },
   value: { fontFamily: fonts.sansSemibold, fontSize: 24, lineHeight: 28, color: colors.brown, fontVariant: ['tabular-nums'] },
 };
 
@@ -56,29 +55,30 @@ export function Text({ variant = 'body', style, ...rest }: TextProps & { variant
 // Cores lidas na hora (mudam com a paleta e o modo escuro).
 function variantColor(v: Variant): string {
   if (v === 'small' || v === 'caption') return colors.muted;
-  if (v === 'heading' || v === 'display' || v === 'script' || v === 'value') return colors.brown;
+  if (v === 'heading' || v === 'display' || v === 'value') return colors.brown;
   return colors.ink;
 }
 
 // Marca ------------------------------------------------------------------
 
 /** Marca do app (antes de entrar, ou quando o salão ainda não tem nome nem logo). */
-export const APP_NAME = 'Agenda de Salão';
+export const APP_NAME = 'Agenda Mágica';
 
 export function AppIcon({ size = 44 }: { size?: number }) {
   return (
-    <View style={{ width: size, height: size, borderRadius: size * 0.24, backgroundColor: '#5b4a3b', alignItems: 'center', justifyContent: 'center' }}>
-      <Feather name="calendar" size={size * 0.52} color="#d4af37" />
-    </View>
+    <Image source={require('../../assets/marca/icone.png')} style={{ width: size, height: size }} accessibilityLabel={APP_NAME} accessibilityIgnoresInvertColors />
   );
 }
 
-export function AppBrand() {
+/** Assinatura completa (símbolo e nome). Não esticar: a proporção é a do arquivo em assets/marca. */
+export function AppBrand({ width = 250 }: { width?: number }) {
   return (
-    <View style={{ alignItems: 'center', gap: 10 }}>
-      <AppIcon size={72} />
-      <RNText style={{ fontFamily: fonts.display, fontSize: 20, letterSpacing: 2, color: colors.brown }}>{APP_NAME.toUpperCase()}</RNText>
-    </View>
+    <Image
+      source={colors.isDark ? require('../../assets/marca/logo-fundo-escuro.png') : require('../../assets/marca/logo.png')}
+      style={{ width, height: (width * 920) / 2690 }}
+      resizeMode="contain"
+      accessibilityLabel={APP_NAME}
+    />
   );
 }
 
@@ -111,8 +111,8 @@ export function Brand({ compact }: { compact?: boolean }) {
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
       <Logo size={compact ? 38 : 48} />
       <View style={{ flexShrink: 1 }}>
-        <RNText numberOfLines={1} style={{ fontFamily: fonts.display, fontSize: compact ? 14 : 16, letterSpacing: 2.4, color: colors.brown }}>{storeName}</RNText>
-        {tagline ? <RNText numberOfLines={1} style={{ fontFamily: fonts.sansMedium, fontSize: fs(10), letterSpacing: 4.5, color: colors.goldInk, marginTop: 3 }}>{tagline.toUpperCase()}</RNText> : null}
+        <RNText numberOfLines={1} style={{ fontFamily: fonts.displaySemibold, fontSize: compact ? 16 : 18, color: colors.brown }}>{storeName}</RNText>
+        {tagline ? <RNText numberOfLines={1} style={{ fontFamily: fonts.sansMedium, fontSize: fs(10), letterSpacing: 3, color: colors.goldInk, marginTop: 3 }}>{tagline.toUpperCase()}</RNText> : null}
       </View>
     </View>
   );
@@ -188,7 +188,7 @@ export function Button({
   accessibilityLabel?: string;
 }) {
   const palette: Record<ButtonVariant, { bg: string; fg: string; border: string }> = {
-    primary: { bg: colors.brown, fg: colors.background, border: colors.brown },
+    primary: { bg: colors.action, fg: colors.onAction, border: colors.action },
     secondary: { bg: colors.surface, fg: colors.brown, border: colors.sandStrong },
     ghost: { bg: 'transparent', fg: colors.brown, border: 'transparent' },
     danger: { bg: colors.clay, fg: colors.isDark ? colors.background : '#fff', border: colors.clay },
@@ -220,7 +220,7 @@ export function Button({
       ]}
     >
       {loading ? <ActivityIndicator size="small" color={p.fg} /> : icon ? <Feather name={icon} size={size === 'sm' ? 15 : 17} color={p.fg} /> : null}
-      <RNText style={{ color: p.fg, fontFamily: fonts.sansSemibold, fontSize: size === 'sm' ? 13 : 15 }}>{label}</RNText>
+      <RNText style={{ color: p.fg, fontFamily: fonts.button, fontSize: size === 'sm' ? 13 : 15 }}>{label}</RNText>
     </Pressable>
   );
 }

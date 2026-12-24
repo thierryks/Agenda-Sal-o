@@ -16,6 +16,10 @@ export interface Palette {
   brownDeep: string;
   ink: string;
   muted: string;
+  /** Fundo do botão principal. Sem isto, o botão usa a cor principal. */
+  action?: string;
+  /** Texto e ícone do botão principal. */
+  onAction?: string;
 }
 
 const lightStatus = {
@@ -33,8 +37,9 @@ const lightStatus = {
 
 export const palettes = {
   dourado: {
-    label: 'Dourado clássico',
-    palette: { background: '#f9f8f4', surface: '#fffefb', sand: '#ede4d9', sandStrong: '#e2d5c4', line: '#e7ddd0', gold: '#d4af37', goldInk: '#85650f', brown: '#5b4a3b', brownDeep: '#44372b', ink: '#2f261f', muted: '#74655a' },
+    // Cores oficiais do manual da marca: dourado #D4AF37, marrom #5A3A1E, bege #E8D9B5 e off-white #FAF7F0.
+    label: 'Agenda Mágica',
+    palette: { background: '#faf7f0', surface: '#fffdf9', sand: '#f1e7cf', sandStrong: '#e8d9b5', line: '#eee4cd', gold: '#d4af37', goldInk: '#7d5c0c', brown: '#5a3a1e', brownDeep: '#3d2612', ink: '#352213', muted: '#6f5b48', action: '#d4af37', onAction: '#3d2612' },
   },
   rose: {
     label: 'Rosé',
@@ -69,7 +74,7 @@ const darkStatus: typeof lightStatus = {
   slateSoft: '#26303a',
 };
 
-export const colors: Palette & typeof lightStatus & { isDark: boolean } = { ...palettes.dourado.palette, ...lightStatus, isDark: false };
+export const colors: Required<Palette> & typeof lightStatus & { isDark: boolean } = { ...palettes.dourado.palette, ...lightStatus, isDark: false };
 
 /** Tamanho do texto: 1 = normal. Ver fs(). */
 export const ui = { scale: 1 };
@@ -113,13 +118,17 @@ export interface ThemeOptions {
 type PaletteOptions = Pick<ThemeOptions, 'paletteId' | 'customPrimary' | 'customAccent' | 'customText'>;
 
 /** As cores do salão no modo claro. Também é a paleta dos posts, que não mudam com o modo escuro. */
-export function lightPalette(o: PaletteOptions): Palette {
-  const base = (palettes[o.paletteId as PaletteId] ?? palettes.dourado).palette;
+export function lightPalette(o: PaletteOptions): Required<Palette> {
+  const base: Palette = (palettes[o.paletteId as PaletteId] ?? palettes.dourado).palette;
   const primary = o.customPrimary && isHexColor(o.customPrimary) ? o.customPrimary.toLowerCase() : base.brown;
   const accent = o.customAccent && isHexColor(o.customAccent) ? o.customAccent.toLowerCase() : base.gold;
   const ink = o.customText && isHexColor(o.customText) ? o.customText.toLowerCase() : base.ink;
+  // Quem escolheu cores próprias continua com o botão na cor principal do salão.
+  const ownColors = primary !== base.brown || accent !== base.gold;
   return {
     ...base,
+    action: (!ownColors && base.action) || primary,
+    onAction: (!ownColors && base.onAction) || base.background,
     brown: primary,
     brownDeep: shade(primary, -0.25),
     gold: accent,
@@ -151,7 +160,7 @@ export function readableOn(bg: string, preferred: string[], min = 3): string {
 /** Monta as cores do app a partir das preferências (paleta, cores próprias, modo escuro). */
 export function applyTheme(o: ThemeOptions) {
   const base = (palettes[o.paletteId as PaletteId] ?? palettes.dourado).palette;
-  const { brown: primary, gold: accent } = lightPalette(o);
+  const { brown: primary, gold: accent, action, onAction } = lightPalette(o);
   ui.scale = Math.min(1.25, Math.max(0.85, o.textScale || 1));
   if (!o.dark) {
     Object.assign(colors, lightPalette(o), lightStatus, { isDark: false });
@@ -160,8 +169,11 @@ export function applyTheme(o: ThemeOptions) {
   // Modo escuro: fundo quase preto puxado para a cor da paleta; a cor principal fica clara.
   const bg = mix('#121010', base.brownDeep, 0.12);
   const ink = o.customText && isHexColor(o.customText) ? o.customText.toLowerCase() : '#f1ece6';
+  const brown = mix(primary, '#ffffff', 0.62);
   Object.assign(colors, darkStatus, {
     isDark: true,
+    action: action === primary ? brown : action,
+    onAction: action === primary ? bg : onAction,
     background: bg,
     surface: mix(bg, '#ffffff', 0.06),
     sand: mix(bg, accent, 0.16),
@@ -169,7 +181,7 @@ export function applyTheme(o: ThemeOptions) {
     line: mix(bg, '#ffffff', 0.12),
     gold: accent,
     goldInk: mix(accent, '#ffffff', 0.25),
-    brown: mix(primary, '#ffffff', 0.62),
+    brown,
     brownDeep: mix(primary, '#ffffff', 0.45),
     ink,
     muted: mix(ink, bg, 0.38),
@@ -187,9 +199,12 @@ export const fonts = {
   sansMedium: 'Montserrat_500Medium',
   sansSemibold: 'Montserrat_600SemiBold',
   sansBold: 'Montserrat_700Bold',
-  display: 'Cinzel_500Medium',
-  displaySemibold: 'Cinzel_600SemiBold',
-  script: 'Allura_400Regular',
+  /** Poppins é a fonte da marca: títulos em Bold ou SemiBold, botões e navegação em Medium. */
+  display: 'Poppins_700Bold',
+  displaySemibold: 'Poppins_600SemiBold',
+  button: 'Poppins_500Medium',
+  /** Só nos posts do estilo elegante, que são do salão e não do app. */
+  post: 'Cinzel_500Medium',
 } as const;
 
 export const radius = { card: 14, field: 10, pill: 999 } as const;

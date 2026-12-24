@@ -56,7 +56,7 @@ function Mark({ c, size, color }: { c: Ctx; size: number; color: string }) {
   if (c.store.logoUri) return <Image source={{ uri: c.store.logoUri }} style={{ width: c.u(size), height: c.u(size), borderRadius: c.u(size * 0.22) }} />;
   return (
     <View style={{ minWidth: c.u(size), alignItems: 'center' }}>
-      <T c={c} size={size * 0.56} line={1.2} font={fonts.display} color={color}>{initialsOf(c.store.storeName)}</T>
+      <T c={c} size={size * 0.56} line={1.2} font={fonts.post} color={color}>{initialsOf(c.store.storeName)}</T>
       <View style={{ width: c.u(size * 0.72), height: c.u(3), backgroundColor: color }} />
     </View>
   );
@@ -68,7 +68,7 @@ function BrandRow({ c, color, mark }: { c: Ctx; color: string; mark: string }) {
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: c.u(26) }}>
       <Mark c={c} size={92} color={mark} />
       <View style={{ flex: 1 }}>
-        <T c={c} size={storeName.length > 26 ? 31 : 40} line={1.2} font={fonts.display} color={color} style={{ letterSpacing: c.u(3) }}>{storeName}</T>
+        <T c={c} size={storeName.length > 26 ? 31 : 40} line={1.2} font={fonts.post} color={color} style={{ letterSpacing: c.u(3) }}>{storeName}</T>
         {tagline ? <T c={c} size={25} font={fonts.sansMedium} color={color}>{tagline}</T> : null}
       </View>
     </View>
@@ -145,7 +145,7 @@ function Elegante({ c }: { c: Ctx }) {
         <LinearGradient colors={[alpha(bg, 0), bg]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: u(240) }} />
       </View>
       <View style={{ paddingHorizontal: u(80), gap: u(22), marginTop: u(-50) }}>
-        <T c={c} size={titleSize(d.title, 104, 920, 0.82)} line={1.12} font={fonts.display} color={accent}>{d.title}</T>
+        <T c={c} size={titleSize(d.title, 104, 920, 0.82)} line={1.12} font={fonts.post} color={accent}>{d.title}</T>
         {d.text ? <T c={c} size={40} line={1.42} color={fg}>{d.text}</T> : null}
         {d.type === 'horarios' ? <Slots c={c} color={fg} chip={alpha(accent, 0.2)} chipText={fg} row /> : <Price c={c} color={fg} />}
         {d.cta ? <T c={c} size={34} font={fonts.sansMedium} color={fg}>{d.cta}</T> : null}
@@ -170,7 +170,7 @@ function Minimalista({ c }: { c: Ctx }) {
       </View>
       <View style={{ flex: 1, flexDirection: 'row' }}>
         <View style={{ width: u(600), paddingLeft: u(80), paddingRight: u(36), paddingTop: u(c.story ? 130 : 70), gap: u(40) }}>
-          <T c={c} size={titleSize(d.title, 78, 484, 0.84)} line={1.15} font={fonts.display} color={title}>{d.title}</T>
+          <T c={c} size={titleSize(d.title, 78, 484, 0.84)} line={1.15} font={fonts.post} color={title}>{d.title}</T>
           {d.text ? <T c={c} size={38} line={1.42} color={ink}>{d.text}</T> : null}
           {d.type === 'horarios' ? <Slots c={c} color={ink} chip={p.sand} chipText={readableOn(p.sand, [p.ink], 4.5)} /> : <Price c={c} color={ink} size={84} column />}
           {d.cta ? <T c={c} size={32} font={fonts.sansSemibold} color={accent}>{d.cta}</T> : null}

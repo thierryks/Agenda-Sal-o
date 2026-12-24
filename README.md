@@ -1,4 +1,4 @@
-# Agenda de Salão
+# Agenda Mágica
 
 App de agenda e gestão para salões de beleza (cílios, unhas, cabelo, estética). Cada salão entra com a própria conta e usa o seu nome, logo e cores. Um só código em **Expo (React Native)** que roda:
 

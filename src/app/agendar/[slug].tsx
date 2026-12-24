@@ -177,7 +177,7 @@ export default function PublicBookingScreen() {
         <Image source={{ uri: page.logoUrl }} style={{ width: 72, height: 72, borderRadius: 16 }} accessibilityIgnoresInvertColors />
       ) : (
         <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.brown, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ fontFamily: fonts.display, color: colors.background, fontSize: fs(24), letterSpacing: 1 }}>{initials(page.storeName)}</Text>
+          <Text style={{ fontFamily: fonts.displaySemibold, color: colors.background, fontSize: fs(24), letterSpacing: 1 }}>{initials(page.storeName)}</Text>
         </View>
       )}
       <Text variant="display" style={{ fontSize: fs(22), textAlign: 'center' }}>{page.storeName}</Text>
@@ -348,7 +348,7 @@ export default function PublicBookingScreen() {
         </Card>
       ) : null}
 
-      <Text variant="caption" style={{ textAlign: 'center', marginTop: 8 }}>Agenda de Salão</Text>
+      <Text variant="caption" style={{ textAlign: 'center', marginTop: 8 }}>Agenda Mágica</Text>
     </>,
   );
 }
