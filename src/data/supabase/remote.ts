@@ -609,7 +609,7 @@ export async function captionUsage(tenantId: string): Promise<AiUsage | null> {
   return r.error ? null : (r.data as AiUsage);
 }
 
-/** Pede a legenda para a função gerar-legenda (Groq). */
+/** Pede a legenda para a função gerar-legenda (Google Gemini). */
 export async function generateCaption(tenantId: string, input: CaptionRequest): Promise<AiUsage & { caption: string }> {
   const r = await supabase.functions.invoke('gerar-legenda', { body: { tenantId, ...input } });
   if (!r.error) return r.data as AiUsage & { caption: string };

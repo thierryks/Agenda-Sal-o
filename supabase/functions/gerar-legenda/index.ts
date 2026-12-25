@@ -1,9 +1,7 @@
-// Escreve a legenda de um post do Instagram com o Groq.
+// Escreve a legenda de um post do Instagram com o Google Gemini.
 // Quem chama é a dona logada; ai_consume confere o acesso, o plano e o limite do dia.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { AiError, askGroq, corsHeaders, json } from '../_shared/groq.ts';
-
-const MODEL = Deno.env.get('GROQ_MODEL_LEGENDA') ?? 'openai/gpt-oss-120b';
+import { AiError, askGemini, corsHeaders, json } from '../_shared/gemini.ts';
 
 const KINDS: Record<string, string> = {
   promocao: 'promoção de um serviço',
@@ -69,7 +67,7 @@ Deno.serve(async (req) => {
   ].filter(Boolean);
 
   try {
-    const caption = await askGroq({ system: SYSTEM, messages: [{ role: 'user', content: facts.join('\n') }], model: MODEL, maxTokens: 1200 });
+    const caption = await askGemini({ system: SYSTEM, messages: [{ role: 'user', content: facts.join('\n') }], maxTokens: 1200 });
     return json({ caption: caption.slice(0, 2000), ...usage.data });
   } catch (err) {
     // A IA falhou: este pedido não conta no limite do salão.
