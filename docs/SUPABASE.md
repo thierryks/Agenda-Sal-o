@@ -22,7 +22,7 @@ O app hoje guarda tudo no próprio aparelho. Esta pasta já deixa pronto o banco
 - `supabase/migrations/20261223000000_correcoes_revisao.sql`: correções da revisão geral. Cada profissional vê só as clientes que atende (a dona pode liberar todas), limite do link por conexão, fuso horário do salão, data do sinal, novas categorias de serviço e a versão dos dados, que mantém os aparelhos em dia. Rode antes de publicar a versão do app que usa ela.
 - `supabase/migrations/20261223010000_valores_e_vagas.sql`: quem não vê o financeiro deixa de receber os valores (o app lê a agenda pela função `visible_appointments`), não marca com outro preço e não muda o que já foi recebido. Convites não passam mais das vagas do plano. Rode depois da `20261223000000`.
 - `supabase/migrations/20261223020000_fecha_leitura_dos_valores.sql`: fecha a leitura direta dos valores na tabela. **Só rode depois de publicar o app novo** (veja abaixo).
-- `supabase/functions/gerar-legenda`: função que escreve a legenda dos posts com o Groq (veja "Legenda dos posts com IA").
+- `supabase/functions/gerar-legenda`: função que escreve a legenda dos posts com o Google Gemini (veja "Legenda dos posts com IA").
 
 O esquema foi testado num Postgres 16. A migração e o seed rodam sem erro. Um horário sobreposto é recusado. Quem é de outra loja não vê nada, e o histórico de status é gravado sozinho.
 
@@ -131,17 +131,17 @@ O plano, as vagas e a validade só mudam por código: o banco recusa qualquer ou
 
 O bloqueio por vencimento é feito pelo app. Os dados de um salão vencido continuam protegidos pelas regras de cada loja, mas não são apagados.
 
-## Legenda dos posts com IA (Groq)
+## Legenda dos posts com IA (Google Gemini)
 
-A tela *Mais › Posts para Instagram* monta a imagem no próprio aparelho. As fotos não vão para o servidor. Só o botão **Gerar com IA** usa a internet: ele chama a função `gerar-legenda`, que guarda a chave do Groq longe do app.
+A tela *Mais › Posts para Instagram* monta a imagem no próprio aparelho. As fotos não vão para o servidor. Só o botão **Gerar com IA** usa a internet: ele chama a função `gerar-legenda`, que guarda a chave do Gemini longe do app.
 
-1. Crie a chave em https://console.groq.com/keys (o plano grátis não pede cartão).
-2. No Supabase, em *Edge Functions › Secrets*, crie o segredo `GROQ_API_KEY` com essa chave. Não coloque a chave no código nem no GitHub.
+1. Crie a chave em https://aistudio.google.com/apikey (o plano grátis não pede cartão).
+2. No Supabase, em *Edge Functions › Secrets*, crie o segredo `GEMINI_API_KEY` com essa chave. Não coloque a chave no código nem no GitHub.
 3. Publique a função: `npx supabase functions deploy gerar-legenda`.
 
-- **Modelo:** `openai/gpt-oss-120b`. Para trocar, crie o segredo `GROQ_MODEL_LEGENDA` com o nome de outro modelo do Groq da mesma família.
-- **Limites por dia:** 10 legendas por salão e 90 somando todos, porque o plano grátis do Groq aceita perto de 100 pedidos por dia. Se mudar de plano no Groq, altere a função `ai_limits` no banco.
-- **Privacidade:** vão para o Groq só o nome do salão e os textos do post. O nome da aniversariante é trocado por `[NOME]` antes de sair do app.
+- **Modelo:** `gemini-3.5-flash-lite`, nas legendas e no chat de suporte. Para trocar nos dois, crie o segredo `GEMINI_MODEL` com o nome de outro modelo Gemini 3 ou mais novo.
+- **Limites por dia:** 10 legendas por salão e 90 somando todos, e o mesmo para o chat de suporte: no máximo 180 pedidos por dia. O limite grátis do Google vale para o projeto inteiro, não é publicado e aparece no AI Studio. Para mudar os nossos, altere a função `ai_limits` no banco.
+- **Privacidade:** vão para o Google só o nome do salão e os textos do post. O nome da aniversariante é trocado por `[NOME]` antes de sair do app. No plano grátis, o Google pode usar os textos para melhorar os produtos dele, e pessoas podem lê-los; no plano pago, não. A Política de Privacidade (`src/lib/legal.ts`) diz isso: se mudar de plano, atualize lá.
 - Sem a chave, ou quando o limite acaba, a tela continua funcionando com uma legenda pronta que a dona pode editar.
 
 ## Chat de suporte com IA
@@ -149,13 +149,13 @@ A tela *Mais › Posts para Instagram* monta a imagem no próprio aparelho. As f
 Em **Mais › Ajuda e suporte** o salão tira dúvidas. O app tenta responder nesta ordem, para gastar o mínimo:
 
 1. **Resposta pronta**, na hora e de graça, com os textos de `supabase/functions/suporte/ajuda.ts`. Ao mudar uma tela do app, confira esses textos.
-2. **IA (Groq)**, só quando nenhuma resposta pronta serve: 10 perguntas por salão por dia e 90 no total. Vai para a IA só a pergunta, a última troca de mensagens e os assuntos parecidos, nunca os dados do salão.
+2. **IA (Google Gemini)**, só quando nenhuma resposta pronta serve: 10 perguntas por salão por dia e 90 no total. Vai para a IA só a pergunta, a última troca de mensagens e os assuntos parecidos, nunca os dados do salão.
 3. **WhatsApp do suporte**, com o número da aba **Configurações** do painel. Pagamento e código vão direto para lá.
 
 Para ligar a IA:
 
 1. Rode a migração `20261222000000_ia_uso.sql` (limite por dia, usada também pelas legendas dos posts).
-2. Crie a chave em https://console.groq.com/keys e guarde em **Edge Functions › Secrets** com o nome `GROQ_API_KEY`. Nunca coloque a chave no código.
+2. Crie a chave em https://aistudio.google.com/apikey e guarde em **Edge Functions › Secrets** com o nome `GEMINI_API_KEY`. Nunca coloque a chave no código.
 3. Publique a função: `supabase functions deploy suporte`.
 
 Sem esses passos, as respostas prontas e o WhatsApp funcionam normalmente.

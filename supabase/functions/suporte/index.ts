@@ -1,12 +1,10 @@
-// Chat de suporte: responde dúvidas de uso do app com IA (Groq).
-// A chave fica no segredo GROQ_API_KEY. O limite por dia é o da migração 20261222000000_ia_uso.sql.
+// Chat de suporte: responde dúvidas de uso do app com IA (Google Gemini).
+// A chave fica no segredo GEMINI_API_KEY. O limite por dia é o da migração 20261222000000_ia_uso.sql.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-import { AiError, askGroq, corsHeaders, json } from '../_shared/groq.ts';
+import { AiError, askGemini, corsHeaders, json } from '../_shared/gemini.ts';
 import { parseReply, systemPrompt, type Turn } from './prompt.ts';
 
-// Modelo menor e mais rápido, e diferente do usado nas legendas: no Groq o limite é por modelo.
-const MODEL = 'openai/gpt-oss-20b';
 const KIND = 'suporte';
 const MAX_QUESTION = 300;
 const MAX_HISTORY_TEXT = 400;
@@ -50,12 +48,10 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const raw = await askGroq({
+    const raw = await askGemini({
       system: systemPrompt(question, history, member.role === 'owner'),
       messages: [...history.map((t) => ({ role: t.role, content: t.text })), { role: 'user' as const, content: question }],
-      model: MODEL,
-      maxTokens: 500,
-      temperature: 0.2,
+      maxTokens: 800,
       // Menos que os 15 s que o app espera (src/lib/support.ts): se demorar, a pergunta do dia é devolvida.
       timeoutMs: 11_000,
     });

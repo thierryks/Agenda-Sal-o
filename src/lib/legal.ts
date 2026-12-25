@@ -4,7 +4,7 @@
 // Quem já aceitou a versão anterior vê a tela de aceite de novo no próximo acesso.
 
 export const TERMS_VERSION = '2026-12-18';
-export const PRIVACY_VERSION = '2026-12-22';
+export const PRIVACY_VERSION = '2026-12-25';
 
 /** Quem responde pelo app (vem do painel do administrador). Campos vazios usam textos genéricos. */
 export interface LegalInfo {
@@ -225,7 +225,7 @@ export function privacyPolicy(info: LegalInfo): LegalDoc {
           'Só com quem é necessário para o app funcionar, sob contrato e com obrigação de proteger os dados:',
           '• Supabase (banco de dados, login e arquivos) e Render (hospedagem do site);',
           '• o provedor de e-mail usado para mandar confirmações, senhas e convites;',
-          '• Groq (inteligência artificial), só quando você usa a IA: recebe a pergunta escrita no chat de suporte ou as informações do post para sugerir a legenda. Não enviamos os cadastros das clientes, a agenda nem o financeiro. Não escreva dados pessoais de clientes nesses campos;',
+          '• Google (inteligência artificial Gemini), só quando você usa a IA: recebe a pergunta escrita no chat de suporte ou as informações do post para sugerir a legenda. O Google pode usar esses textos e as respostas para melhorar os produtos dele, e pessoas autorizadas por ele podem lê-los. Não enviamos os cadastros das clientes, a agenda nem o financeiro. Não escreva dados pessoais de clientes nesses campos;',
           '• autoridades públicas, quando a lei ou uma ordem judicial exigir.',
           'As mensagens de WhatsApp são abertas pelo próprio usuário no aplicativo WhatsApp do celular. O app não envia essas mensagens por conta própria e não tem acesso às conversas.',
           'Dentro do salão, cada profissional vê só o que a dona liberou nas permissões.',

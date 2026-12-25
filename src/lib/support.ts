@@ -18,7 +18,7 @@ export type SupportFailure = 'limit' | 'unavailable';
 
 const TIMEOUT_MS = 15_000;
 
-/** Pergunta à IA do suporte (função "suporte" no Supabase, que guarda a chave do Groq). */
+/** Pergunta à IA do suporte (função "suporte" no Supabase, que guarda a chave do Gemini). */
 export async function askSupport(question: string, history: SupportTurn[]): Promise<SupportReply | SupportFailure> {
   try {
     const { data, error } = await supabase.functions.invoke('suporte', {
